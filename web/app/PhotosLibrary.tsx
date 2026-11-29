@@ -6,7 +6,7 @@ import { addToAlbumSpec, albumSpec } from '@wms/app/spec/specs/albums'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { api, type Library } from '@wms/app/api'
-import { EmptyState, Spinner } from '@wms/app/components/common'
+import { EmptyState, LoadError, Spinner } from '@wms/app/components/common'
 import LibraryHeader from '@wms/app/components/LibraryHeader'
 import { canPost, dayKey, monthName, photoThumb, takenDate, type Photo, type PhotoAlbum, type PhotoFolder, type PhotoMonth } from '@wms/app/gallery'
 import { IconCheck, IconClose, IconImage, IconPlay, IconPlus, IconRefresh, IconTag } from '@wms/app/icons'
@@ -110,7 +110,10 @@ export default function PhotosLibrary({ lib }: { lib: Library }) {
       {tab === 'people' && <PeoplePlaces />}
       {showGrid && !albumReady && <Spinner />}
       {showGrid && albumReady && <Timeline key={q + '|' + refresh} query={q} open={open} selecting={selecting} selected={selected} toggle={toggle} onList={setList}
-        empty={tab === 'favorites' ? 'No favorites yet' : albumId ? 'This album is empty' : search ? 'Nothing matched' : 'No pictures yet'} />}
+        empty={tab === 'favorites' ? ['No favorites yet', 'Press the heart on a picture to keep it here.']
+          : albumId ? ['This album is empty', canPost(user) ? 'Choose Select on the timeline, pick pictures, then Add to album.' : 'Pictures appear here once they are added to the album.']
+          : search ? ['Nothing matched', "Try other words: a picture's name, folder or camera."]
+          : folder !== null ? ['This folder is empty', ''] : ['No pictures yet', "Pictures appear here from this library's folders, after a scan or an upload."]} />}
       {viewId !== null && <PhotoViewer key={viewId} id={viewId} list={list} lib={lib} onOpen={(id) => set({ view: String(id) }, true)} onClose={closeViewer} onChanged={() => setRefresh((r) => r + 1)} />}
       {adding && <AddToAlbum lib={lib} ids={[...selected]} onClose={() => setAdding(false)} onDone={() => { setAdding(false); stopSelecting(); setRefresh((r) => r + 1) }} />}
     </div>
@@ -122,11 +125,18 @@ export default function PhotosLibrary({ lib }: { lib: Library }) {
 const ROW_HEIGHT = 190
 
 function Timeline({ query, open, selecting, selected, toggle, onList, empty }: {
-  query: string; open: (id: number) => void; selecting: boolean; selected: Set<number>; toggle: (id: number) => void; onList: (l: Photo[]) => void; empty: string
+  query: string; open: (id: number) => void; selecting: boolean; selected: Set<number>; toggle: (id: number) => void; onList: (l: Photo[]) => void; empty: [string, string]
 }) {
   const [months, setMonths] = useState<PhotoMonth[] | null>(null)
+  const [failed, setFailed] = useState(false)
+  const [tries, setTries] = useState(0)
   const [loaded, setLoaded] = useState<Record<number, Photo[]>>({})
-  useEffect(() => { api.get<PhotoMonth[]>(`/photos/months?${query}`).then(setMonths).catch(() => setMonths([])) }, [query])
+  useEffect(() => {
+    let live = true
+    setFailed(false)
+    api.get<PhotoMonth[]>(`/photos/months?${query}`).then((m) => { if (live) setMonths(m || []) }).catch(() => { if (live) setFailed(true) })
+    return () => { live = false }
+  }, [query, tries])
   const load = useCallback(async (ym: number) => {
     const all: Photo[] = []
     let cursor = ''
@@ -147,8 +157,9 @@ function Timeline({ query, open, selecting, selected, toggle, onList, empty }: {
     for (const m of months || []) { const y = Math.floor(m.ym / 100); if (!years.has(y)) years.set(y, m.ym) }
     return [...years.entries()]
   }, [months])
+  if (failed) return <LoadError what="These pictures" onRetry={() => setTries((t) => t + 1)} />
   if (!months) return <Spinner />
-  if (!months.length) return <EmptyState title={empty} text="Pictures appear here from this library's folders, after a scan or an upload." />
+  if (!months.length) return <EmptyState title={empty[0]} text={empty[1] || undefined} />
   return (
     <div className="gal-timeline">
       <div className="gal-months">
@@ -164,11 +175,12 @@ function Timeline({ query, open, selecting, selected, toggle, onList, empty }: {
 }
 
 function MonthSection({ month, photos, load, open, selecting, selected, toggle }: {
-  month: PhotoMonth; photos?: Photo[]; load: (ym: number) => void; open: (id: number) => void; selecting: boolean; selected: Set<number>; toggle: (id: number) => void
+  month: PhotoMonth; photos?: Photo[]; load: (ym: number) => Promise<void>; open: (id: number) => void; selecting: boolean; selected: Set<number>; toggle: (id: number) => void
 }) {
   const ref = useRef<HTMLElement | null>(null)
   const asked = useRef(false)
-  const ask = useCallback(() => { if (!asked.current) { asked.current = true; load(month.ym) } }, [load, month.ym])
+  // A month that didn't arrive is asked for again the next time it scrolls into view.
+  const ask = useCallback(() => { if (!asked.current) { asked.current = true; load(month.ym).catch(() => { asked.current = false }) } }, [load, month.ym])
   useEffect(() => {
     const el = ref.current
     if (!el || photos) return
@@ -233,9 +245,11 @@ function AlbumCover({ id, name, sub, onClick }: { id: number; name: string; sub:
 function AlbumsTab({ lib, refresh, onOpen }: { lib: Library; refresh: number; onOpen: (id: number) => void }) {
   const { user } = useApp()
   const [albums, setAlbums] = useState<PhotoAlbum[] | null>(null)
+  const [failed, setFailed] = useState(false)
   const [making, setMaking] = useState(false)
-  const load = useCallback(() => { api.get<PhotoAlbum[]>(`${PHOTOS}/albums?library=${lib.id}`).then(setAlbums).catch(() => setAlbums([])) }, [lib.id])
+  const load = useCallback(() => { setFailed(false); api.get<PhotoAlbum[]>(`${PHOTOS}/albums?library=${lib.id}`).then((l) => setAlbums(l || [])).catch(() => setFailed(true)) }, [lib.id])
   useEffect(load, [load, refresh])
+  if (failed) return <LoadError what="Albums" onRetry={load} />
   if (!albums) return <Spinner />
   return (
     <>
@@ -245,7 +259,7 @@ function AlbumsTab({ lib, refresh, onOpen }: { lib: Library; refresh: number; on
         )}
         {albums.map((a) => <AlbumCover key={a.id} id={a.coverId} name={a.name} sub={`${a.count} ${a.count === 1 ? 'item' : 'items'}${a.ownerId !== user?.id ? ` · from ${a.owner}` : a.shared ? ' · shared' : ''}`} onClick={() => onOpen(a.id)} />)}
       </div>
-      {!albums.length && !canPost(user) && <EmptyState title="No albums yet" />}
+      {!albums.length && <EmptyState title="No albums yet" text={canPost(user) ? 'Make one with New album, then add pictures to it from the timeline.' : 'Albums someone shares with you appear here.'} />}
       {making && <AlbumDialog lib={lib} onClose={() => setMaking(false)} onSaved={() => { setMaking(false); load() }} />}
     </>
   )
@@ -335,9 +349,12 @@ function RemoveFromAlbum({ album, ids, onDone }: { album: number; ids: number[];
 
 function FoldersTab({ lib, onOpen }: { lib: Library; onOpen: (f: string) => void }) {
   const [list, setList] = useState<PhotoFolder[] | null>(null)
-  useEffect(() => { api.get<PhotoFolder[]>(`/photos/folders?library=${lib.id}`).then(setList).catch(() => setList([])) }, [lib.id])
+  const [failed, setFailed] = useState(false)
+  const [tries, setTries] = useState(0)
+  useEffect(() => { setFailed(false); api.get<PhotoFolder[]>(`/photos/folders?library=${lib.id}`).then((l) => setList(l || [])).catch(() => setFailed(true)) }, [lib.id, tries])
+  if (failed) return <LoadError what="Folders" onRetry={() => setTries((t) => t + 1)} />
   if (!list) return <Spinner />
-  if (!list.length) return <EmptyState title="No folders yet" />
+  if (!list.length) return <EmptyState title="No folders yet" text="Folders show here after the library is scanned." />
   return <div className="gal-album-grid">{list.map((f) => <AlbumCover key={f.folder} id={f.coverId} name={f.folder || 'Top folder'} sub={`${f.count} ${f.count === 1 ? 'item' : 'items'}`} onClick={() => onOpen(f.folder)} />)}</div>
 }
 

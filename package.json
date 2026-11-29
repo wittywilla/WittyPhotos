@@ -11,7 +11,7 @@
   },
   "scripts": {
     "build:bundle": "node ${WITTYMODULE:-../WittyModule}/kit/web/build-bundle.mjs .",
-    "test": "node --experimental-strip-types --test scripts/test-web.mjs web/app/mapMath.test.mjs"
+    "test": "node --experimental-strip-types --test scripts/test-web.mjs web/app/mapMath.test.mjs web/app/photoUrls.test.mjs"
   },
   "files": [
     "web",

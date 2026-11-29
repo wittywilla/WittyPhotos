@@ -3,9 +3,10 @@
 // WittyPhotos' picture viewer (its web part, module API 5; moved from WittyMediaServer's web app).
 import { viewerAlbumSpec } from '@wms/app/spec/specs/albums'
 import { useEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { api, mediaUrl, type Library } from '@wms/app/api'
 import ShareDialog from '@wms/app/components/ShareDialog'
-import { canPost, canReact, fmtSize, photoFull, photoThumb, setReaction, takenDate, takenTime, type Photo, type PhotoAlbum, type PhotoDetail } from '@wms/app/gallery'
+import { canPost, canReact, fmtSize, photoThumb, setReaction, takenDate, takenTime, type Photo, type PhotoAlbum, type PhotoDetail } from '@wms/app/gallery'
 import { IconClose, IconInfo, IconLeft, IconPause, IconPlay, IconPlus, IconRight } from '@wms/app/icons'
 import InlinePlayer from '@wms/app/player/InlinePlayer'
 import { toast, useApp } from '@wms/app/state'
@@ -15,12 +16,17 @@ import SpecPage from '@wms/app/spec/SpecPage'
 import { handledIds, withIds } from '@wms/app/spec/model'
 import { photoDetailsSpec } from '@wms/app/spec/specs/media'
 import { PHOTOS } from './paths'
+import { fullPhoto } from './photoUrls'
 
 // One picture filling the screen: step through the list, zoom, slideshow, its
 // details and its place on the map. With a remote: Left and Right step, Enter
 // starts or stops the slideshow, Down reaches the buttons, Back closes.
 
 const SLIDE_SECONDS = [2, 3, 5, 8, 15]
+
+// A button's tooltip names its computer key, except in TV mode (the server marks it on <html>),
+// where there is a remote and no keyboard (the server's docs/TV-MODE.md).
+const keyHint = (label: string, key: string) => (document.documentElement.classList.contains('tv-mode') ? label : `${label} (${key})`)
 
 export default function PhotoViewer({ id, list, lib, onOpen, onClose, onChanged }: {
   id: number; list: Photo[]; lib: Library; onOpen: (id: number) => void; onClose: () => void; onChanged: () => void
@@ -49,7 +55,7 @@ export default function PhotoViewer({ id, list, lib, onOpen, onClose, onChanged 
 
   // Having the next picture ready makes stepping feel instant.
   useEffect(() => {
-    if (next?.kind === 'photo') new Image().src = photoFull(next.id, next.updatedAt)
+    if (next?.kind === 'photo') new Image().src = fullPhoto(next.id, next.updatedAt)
     if (prev?.kind === 'photo') new Image().src = photoThumb(prev.id, 1280, prev.updatedAt)
   }, [next?.id, prev?.id]) // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -96,9 +102,11 @@ export default function PhotoViewer({ id, list, lib, onOpen, onClose, onChanged 
   // Mouse: drag pans a zoomed picture, the wheel zooms. Touch: swipe to step.
   const drag = useRef<{ x: number; y: number; px: number; py: number } | null>(null)
   const swipe = useRef<number | null>(null)
-  return (
+  // On document.body: the page's main area is a size container, which stacks everything inside
+  // it under the app's top bar however high its z-index (WittyPhotos#27).
+  return createPortal(
     <div className="gal-viewer" role="dialog" aria-modal="true" aria-label={d?.title || 'Picture'} onKeyDown={onKey}>
-      <div className="gal-stage" ref={stage} tabIndex={0} aria-label="Picture. Left and right arrows step, Enter starts a slideshow."
+      <div className="gal-stage" ref={stage} tabIndex={0} aria-label="Picture. Left and right step, OK starts a slideshow."
         onWheel={(e) => { if (d?.kind === 'photo') zoomBy(e.deltaY < 0 ? 1.25 : 0.8) }}
         onDoubleClick={() => setZoom((z) => { if (z > 1) { setPan({ x: 0, y: 0 }); return 1 } return 2.5 })}
         onPointerDown={(e) => { if (zoom > 1) { drag.current = { x: e.clientX, y: e.clientY, px: pan.x, py: pan.y }; (e.target as Element).setPointerCapture?.(e.pointerId) } }}
@@ -117,16 +125,16 @@ export default function PhotoViewer({ id, list, lib, onOpen, onClose, onChanged 
           <div className="gal-img-wrap" style={{ transform: `translate(${pan.x}px, ${pan.y}px) scale(${zoom})` }}>
             {/* A sharp preview first, then the full picture for those that have one. */}
             <img className="gal-img under" src={photoThumb(d.id, 1280, d.updatedAt)} alt="" style={{ visibility: loadedFull ? 'hidden' : 'visible' }} />
-            <img className="gal-img" src={photoFull(d.id, d.updatedAt)} alt={d.title} draggable={false} onLoad={() => setLoadedFull(true)} />
+            <img className="gal-img" src={fullPhoto(d.id, d.updatedAt)} alt={d.title} draggable={false} onLoad={() => setLoadedFull(true)} />
           </div>
         )}
         {prev && <button className="gal-nav prev" onClick={() => onOpen(prev.id)} aria-label="Previous picture"><IconLeft size={32} /></button>}
         {next && <button className="gal-nav next" onClick={() => onOpen(next.id)} aria-label="Next picture"><IconRight size={32} /></button>}
       </div>
       <div className="gal-v-bar" role="toolbar" aria-label="Picture actions">
-        <button className="ibtn" onClick={onClose} aria-label="Close" title="Close (Esc)"><IconClose /></button>
+        <button className="ibtn" onClick={onClose} aria-label="Close" title={keyHint('Close', 'Esc')}><IconClose /></button>
         <div className="gal-v-title"><b>{d?.title}</b>{d && <span>{takenDate(d.takenAt)}, {takenTime(d.takenAt)}</span>}</div>
-        {canReact(user) && <button className={'ibtn' + (d?.favorite ? ' on' : '')} onClick={toggleFav} aria-pressed={!!d?.favorite} aria-label="Favourite" title="Favourite (F)">{d?.favorite ? '♥' : '♡'}</button>}
+        {canReact(user) && <button className={'ibtn' + (d?.favorite ? ' on' : '')} onClick={toggleFav} aria-pressed={!!d?.favorite} aria-label="Favourite" title={keyHint('Favourite', 'F')}>{d?.favorite ? '♥' : '♡'}</button>}
         {d?.motion && <button className={'btn sm' + (motion ? ' primary' : '')} onClick={() => setMotion(!motion)} aria-pressed={motion}>Live</button>}
         {canPost(user) && <button className="ibtn" onClick={() => setAlbum(true)} aria-label="Add to album" title="Add to album"><IconPlus /></button>}
         {canPost(user) && <button className="btn sm" onClick={() => setShare(true)}>Share</button>}
@@ -136,14 +144,15 @@ export default function PhotoViewer({ id, list, lib, onOpen, onClose, onChanged 
           {SLIDE_SECONDS.map((s) => <option key={s} value={s}>{s} s per picture</option>)}
         </select>
         <button className="ibtn" onClick={() => setSlide((s) => (s ? 0 : 5))} aria-label={slide ? 'Stop the slideshow' : 'Start the slideshow'}>{slide ? <IconPause /> : <IconPlay />}</button>
-        <button className="ibtn" onClick={() => zoomBy(1.5)} aria-label="Zoom in" title="Zoom in (+)">＋</button>
-        <button className="ibtn" onClick={() => zoomBy(1 / 1.5)} aria-label="Zoom out" title="Zoom out (-)">－</button>
-        <button className={'ibtn' + (info ? ' on' : '')} onClick={() => setInfo(!info)} aria-pressed={info} aria-label="Details" title="Details (I)"><IconInfo /></button>
+        <button className="ibtn" onClick={() => zoomBy(1.5)} aria-label="Zoom in" title={keyHint('Zoom in', '+')}>＋</button>
+        <button className="ibtn" onClick={() => zoomBy(1 / 1.5)} aria-label="Zoom out" title={keyHint('Zoom out', '-')}>－</button>
+        <button className={'ibtn' + (info ? ' on' : '')} onClick={() => setInfo(!info)} aria-pressed={info} aria-label="Details" title={keyHint('Details', 'I')}><IconInfo /></button>
       </div>
       {info && d && <InfoPanel d={d} onClose={() => setInfo(false)} />}
       {share && d && <ShareDialog kind="item" id={d.id} title={d.title} internalPath={`/library/${lib.id}?view=${d.id}`} onClose={() => setShare(false)} />}
       {album && d && <QuickAlbum d={d} lib={lib} onClose={() => setAlbum(false)} onChanged={onChanged} />}
-    </div>
+    </div>,
+    document.body,
   )
 }
 
