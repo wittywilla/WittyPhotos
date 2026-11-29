@@ -2,7 +2,7 @@
 
 Reads what a photo says about itself, without decoding the picture: when it was taken, with what camera, where, and how big it is. WittyMediaServer's photo libraries use it, and you need it if you have one.
 
-It's a module of [WittyMediaServer](https://github.com/wittywilla/WittyMediaServer) ([wittymediaserver.com](https://wittymediaserver.com)), on module API 5.
+It's a module of [WittyMediaServer](https://github.com/wittywilla/WittyMediaServer) ([wittymediaserver.com](https://wittymediaserver.com)), on module API 6.
 
 <!-- pictures -->
 
@@ -41,11 +41,11 @@ How to use it is in **Help** inside WittyMediaServer: see Photos.
 
 ## How to get it
 
-An admin adds it from the module store inside WittyMediaServer: **Settings → Modules**, then **Browse the store**, then **Add** beside WittyPhotos. The range this version fits is in `module.json`: WittyMediaServer 0.9.0-alpha through 0.9.x, module API 6. The server takes modules made for its own series only, so older servers can't use this version. How modules work on the server is in its [docs/MODULES.md](https://github.com/wittywilla/WittyMediaServer/blob/master/docs/MODULES.md).
+An admin adds it from the module store inside WittyMediaServer: **Settings → Module store**, then **Browse**, then **Install** beside WittyPhotos. The range this version fits is in `module.json`: WittyMediaServer 0.9.0-alpha through 0.9.x, module API 6. The server takes modules made for its own series only: this version is for 0.9 servers, and servers 0.8.x keep the 0.5.x line. How modules work on the server is in its [docs/MODULES.md](https://github.com/wittywilla/WittyMediaServer/blob/v0.9.0-alpha/docs/MODULES.md).
 
 ## What it needs
 
-[WittyModule](https://github.com/wittywilla/WittyModule) 0.5.4 (module API 5), which is how a server talks to it, and a SQLite driver written in Go, both built in. It's written in Go with no cgo, and needs WittyMediaServer with module API 6 (0.9.0-alpha or later). It keeps its albums in its own data folder.
+[WittyModule](https://github.com/wittywilla/WittyModule) 0.6.0 (module API 6), which is how a server talks to it, and a SQLite driver written in Go, both built in. It's written in Go with no cgo, and needs WittyMediaServer with module API 6 (0.9.0-alpha or later). It keeps its albums in its own data folder.
 
 ## Platforms
 
@@ -100,9 +100,9 @@ Its routes, data and lifecycle are listed in `integration.json` (WittyMediaServe
 
 It carries its own `sdui.json`, written from package `ui` (`go test ./ui -update-sdui`): the page of every photo library (the timeline, with albums, favourites, folders, the map and people where the app has them; its albums and every photo elsewhere), the Photos page, a page of a library's albums and one of an album's pictures, the map's settings, and a row for the page editor's gallery.
 
-The file is checked with `wittymodule check` and described in WittyMediaServer's [docs/SDUI-MODULES.md](https://github.com/wittywilla/WittyMediaServer/blob/master/docs/SDUI-MODULES.md).
+The file is checked with `wittymodule check` and described in WittyMediaServer's [docs/SDUI-MODULES.md](https://github.com/wittywilla/WittyMediaServer/blob/v0.9.0-alpha/docs/SDUI-MODULES.md).
 
-**Working on a Mac?** Start with WittyMediaServer's [MAC-START-HERE.md](https://github.com/wittywilla/WittyMediaServer/blob/v0.8.1-alpha/MAC-START-HERE.md): what to install, what to clone, and every Mac task in order: this module's is item 7.1 (wittywilla/WittyMediaServer#571).
+**Working on a Mac?** Start with WittyMediaServer's [MAC-START-HERE.md](https://github.com/wittywilla/WittyMediaServer/blob/v0.9.0-alpha/MAC-START-HERE.md): what to install, what to clone, and every Mac task in order: this module's is item 7.1 (wittywilla/WittyMediaServer#571).
 
 ## Licence
 
