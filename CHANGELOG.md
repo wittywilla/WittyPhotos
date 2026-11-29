@@ -3,7 +3,13 @@
 What changed in WittyPhotos, newest first. What changed before it had a repository of its own is in the
 [WittyMediaServer changelog](https://github.com/wittywilla/WittyMediaServer/blob/master/CHANGELOG.md).
 
-## Unreleased (0.9 line)
+## 0.6.0
+
+### What's new
+
+- **Made for WittyMediaServer 0.9.** Module API 6, built with WittyModule 0.6.0, for servers 0.9.0-alpha to 0.9.x. Servers 0.8.x keep the 0.5.x line.
+
+### Changed and fixed
 
 - **Opening a photo shows the photo.** The viewer asked for the full-size picture at an address the server doesn't know when the web app is signed in on the server's own address, so only the picture's name showed (#27).
 - **Nothing draws over the photo viewer.** The server's top bar was drawn over it; the viewer now covers the whole window at every size (#27).
@@ -12,7 +18,7 @@ What changed in WittyPhotos, newest first. What changed before it had a reposito
 - **Empty pages say what to do:** no favorites, no albums, an empty album or folder, and a search with no results each have their own words.
 - **Made for 0.9 servers:** the selection bar and "Jump to a year" use the bar height the server measures, with no fallback for older servers (#26).
 
-## Developer notes for the 0.9 line
+### Developer notes
 
 - `photoUrls.ts`: `fullPhoto()` builds the full picture's address with the app's `mediaUrlQ`, instead of the app's `photoFull`, which adds `&v=` to an address with no `?` when there's no token in it (filed for the server). Tested in `photoUrls.test.mjs`.
 - `PhotoViewer.tsx` renders into `document.body` with `createPortal` (react-dom is shared with modules): the app's `main.content` is a size container, which stacks a fixed child under the top bar.

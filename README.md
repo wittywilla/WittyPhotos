@@ -41,11 +41,11 @@ How to use it is in **Help** inside WittyMediaServer: see Photos.
 
 ## How to get it
 
-An admin adds it from the module store inside WittyMediaServer: **Settings → Modules**, then **Browse the store**, then **Add** beside WittyPhotos. The range this version fits is in `module.json`: WittyMediaServer 0.8.0-alpha through 0.8.x, module API 5. The server takes API 5 modules only, so older servers can't use this version. How modules work on the server is in its [docs/MODULES.md](https://github.com/wittywilla/WittyMediaServer/blob/master/docs/MODULES.md).
+An admin adds it from the module store inside WittyMediaServer: **Settings → Modules**, then **Browse the store**, then **Add** beside WittyPhotos. The range this version fits is in `module.json`: WittyMediaServer 0.9.0-alpha through 0.9.x, module API 6. The server takes modules made for its own series only, so older servers can't use this version. How modules work on the server is in its [docs/MODULES.md](https://github.com/wittywilla/WittyMediaServer/blob/master/docs/MODULES.md).
 
 ## What it needs
 
-[WittyModule](https://github.com/wittywilla/WittyModule) 0.5.4 (module API 5), which is how a server talks to it, and a SQLite driver written in Go, both built in. It's written in Go with no cgo, and needs WittyMediaServer with module API 5. It keeps its albums in its own data folder.
+[WittyModule](https://github.com/wittywilla/WittyModule) 0.5.4 (module API 5), which is how a server talks to it, and a SQLite driver written in Go, both built in. It's written in Go with no cgo, and needs WittyMediaServer with module API 6 (0.9.0-alpha or later). It keeps its albums in its own data folder.
 
 ## Platforms
 
@@ -110,12 +110,13 @@ GNU Affero General Public License v3.0 (or later): see [LICENSE](LICENSE) and [N
 
 WittyPhotos is part of the WittyMediaServer project: [server repository](https://github.com/wittywilla/WittyMediaServer), [wittymediaserver.com](https://wittymediaserver.com).
 
+
 <!-- module-kit -->
 ## Releasing
 
 A version tag builds a program for every platform, signs the checksum list, and publishes a release that servers can install.
 
-Versions move in small steps as work lands. `go run github.com/wittywilla/wittymodule/cmd/wittymodule@v0.5.4 bump .` raises it
+Versions move in small steps as work lands. `go run github.com/wittywilla/wittymodule/cmd/wittymodule@v0.6.0 bump .` raises it
 everywhere it is written (add `-part minor` for a bigger step). A bump isn't a release: nothing is
 tagged or published until you tag it. CI fails when code changed since the last tag and the version
 didn't, because tags never move.
