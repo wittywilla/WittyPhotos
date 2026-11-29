@@ -8,6 +8,8 @@ What changed in WittyPhotos, newest first. What changed before it had a reposito
 - **Opening a photo shows the photo.** The viewer asked for the full-size picture at an address the server doesn't know when the web app is signed in on the server's own address, so only the picture's name showed (#27).
 - **Nothing draws over the photo viewer.** The server's top bar was drawn over it; the viewer now covers the whole window at every size (#27).
 - **In TV mode the viewer's buttons don't name computer keys** in their tooltips, and the picture's spoken label speaks of the remote's OK button.
+- **A page that can't load says so,** with Try again, instead of saying there are no pictures, albums or folders. A month of the timeline that didn't arrive is asked for again when it scrolls back into view, instead of staying blank.
+- **Empty pages say what to do:** no favorites, no albums, an empty album or folder, and a search with no results each have their own words.
 - **Made for 0.9 servers:** the selection bar and "Jump to a year" use the bar height the server measures, with no fallback for older servers (#26).
 
 ## Developer notes for the 0.9 line
