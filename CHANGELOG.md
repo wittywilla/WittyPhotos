@@ -3,6 +3,18 @@
 What changed in WittyPhotos, newest first. What changed before it had a repository of its own is in the
 [WittyMediaServer changelog](https://github.com/wittywilla/WittyMediaServer/blob/master/CHANGELOG.md).
 
+## Unreleased (0.9 line)
+
+- **Opening a photo shows the photo.** The viewer asked for the full-size picture at an address the server doesn't know when the web app is signed in on the server's own address, so only the picture's name showed (#27).
+- **Nothing draws over the photo viewer.** The server's top bar was drawn over it; the viewer now covers the whole window at every size (#27).
+- **In TV mode the viewer's buttons don't name computer keys** in their tooltips, and the picture's spoken label speaks of the remote's OK button.
+- **Made for 0.9 servers:** the selection bar and "Jump to a year" use the bar height the server measures, with no fallback for older servers (#26).
+
+## Developer notes for the 0.9 line
+
+- `photoUrls.ts`: `fullPhoto()` builds the full picture's address with the app's `mediaUrlQ`, instead of the app's `photoFull`, which adds `&v=` to an address with no `?` when there's no token in it (filed for the server). Tested in `photoUrls.test.mjs`.
+- `PhotoViewer.tsx` renders into `document.body` with `createPortal` (react-dom is shared with modules): the app's `main.content` is a size container, which stacks a fixed child under the top bar.
+
 ## 0.5.6
 
 - **Nothing on the timeline slides under the top bar.** The selection bar and the "Jump to a year" list stick below the bar however tall it is, the floating glass bar included, using the room the bar measures (`--bar-space`) instead of a fixed 64 or 76 pixels. Older servers keep the old numbers.
