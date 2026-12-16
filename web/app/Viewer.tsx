@@ -1,0 +1,181 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 WittyWilla and contributors
+// WittyPhotos' picture viewer: one picture filling the page over the library. Step through the
+// list, zoom, slideshow, its details, its albums and its heart. With a remote: Left and Right
+// step, Enter starts or stops the slideshow, Down reaches the buttons, Back closes. A clip plays
+// in the app's own player (witty.play), which a page of its own can't draw.
+import { useEffect, useRef, useState } from 'react'
+import * as api from './api'
+import { AddToAlbum } from './Albums'
+import { host, why } from './bridge'
+import { fmtSize, takenDate, takenTime } from './format'
+import { Pic, pics } from './Pic'
+import { toast } from './toast'
+import { IconClose, IconExternal, IconInfo, IconLeft, IconPause, IconPlay, IconPlus, IconRight } from './ui'
+
+const SLIDE_SECONDS = [2, 3, 5, 8, 15]
+
+export default function Viewer({ id, list, lib, me, onOpen, onClose, onChanged }: {
+  id: number; list: api.Photo[]; lib: api.Library; me: api.Me; onOpen: (id: number) => void; onClose: () => void; onChanged: () => void
+}) {
+  const [d, setD] = useState<api.PhotoDetail | null>(null)
+  const [err, setErr] = useState('')
+  const [info, setInfo] = useState(false)
+  const [zoom, setZoom] = useState(1)
+  const [pan, setPan] = useState({ x: 0, y: 0 })
+  const [slide, setSlide] = useState(0) // seconds per picture, 0 = stopped
+  const [album, setAlbum] = useState(false)
+  const [loadedFull, setLoadedFull] = useState(false)
+  const stage = useRef<HTMLDivElement | null>(null)
+  const i = list.findIndex((p) => p.id === id)
+  const here = i >= 0 ? list[i] : null
+  const prev = i > 0 ? list[i - 1] : null
+  const next = i >= 0 && i + 1 < list.length ? list[i + 1] : null
+
+  useEffect(() => {
+    setD(null); setErr(''); setZoom(1); setPan({ x: 0, y: 0 }); setLoadedFull(false)
+    let live = true
+    api.photo(id).then((r) => { if (live) setD(r) }).catch((e) => { if (live) setErr(why(e)) })
+    stage.current?.focus({ preventScroll: true })
+    return () => { live = false }
+  }, [id])
+
+  // Having the next picture ready makes stepping feel instant.
+  useEffect(() => {
+    for (const p of [next, prev]) if (p?.kind === 'photo') void pics.url(p.id, 1280, 'thumb').then((u) => { new Image().src = u }).catch(() => {})
+  }, [next?.id, prev?.id]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  const kind = d?.kind ?? here?.kind
+  // Slideshow: a stopped one stays put; clips are skipped over.
+  useEffect(() => {
+    if (!slide) return
+    const t = setTimeout(() => { if (next) onOpen(next.id); else if (list.length) onOpen(list[0].id) }, slide * 1000)
+    return () => clearTimeout(t)
+  }, [slide, id, next?.id]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  const zoomBy = (f: number) => setZoom((z) => { const n = Math.min(8, Math.max(1, z * f)); if (n === 1) setPan({ x: 0, y: 0 }); return n })
+  const toggleFav = async () => {
+    if (!d || !me.canReact) return
+    const on = !d.favorite
+    setD({ ...d, favorite: on })
+    try { await api.setFavorite(d.id, on); onChanged() } catch { setD((x) => (x ? { ...x, favorite: !on } : x)); toast("Couldn't save that", 'error') }
+  }
+  const onKey = (e: React.KeyboardEvent) => {
+    if ((e.target as HTMLElement).closest('.wp-dialog, .wp-info, input, select, textarea')) return
+    const onStage = e.target === stage.current
+    switch (e.key) {
+      case 'ArrowLeft': if (onStage || zoom === 1) { e.preventDefault(); if (zoom > 1) setPan((p) => ({ ...p, x: p.x + 80 })); else if (prev) onOpen(prev.id) } break
+      case 'ArrowRight': if (onStage || zoom === 1) { e.preventDefault(); if (zoom > 1) setPan((p) => ({ ...p, x: p.x - 80 })); else if (next) onOpen(next.id) } break
+      case 'ArrowUp': if (onStage && zoom > 1) { e.preventDefault(); setPan((p) => ({ ...p, y: p.y + 80 })) } break
+      case 'ArrowDown':
+        if (onStage) {
+          e.preventDefault()
+          if (zoom > 1) setPan((p) => ({ ...p, y: p.y - 80 }))
+          else stage.current?.parentElement?.querySelector<HTMLElement>('.wp-v-bar button')?.focus()
+        }
+        break
+      case '+': case '=': zoomBy(1.5); break
+      case '-': zoomBy(1 / 1.5); break
+      case 'i': setInfo((o) => !o); break
+      case 'f': void toggleFav(); break
+      case ' ': case 'Enter': if (onStage) { e.preventDefault(); if (kind === 'video') void host().play(String(id)); else setSlide((s) => (s ? 0 : 5)) } break
+      case 'Escape': case 'GoBack': case 'BrowserBack': e.preventDefault(); e.stopPropagation(); onClose(); break
+    }
+  }
+  // Mouse: drag pans a zoomed picture, the wheel zooms. Touch: swipe to step.
+  const drag = useRef<{ x: number; y: number; px: number; py: number } | null>(null)
+  const swipe = useRef<number | null>(null)
+  const title = d?.title ?? here?.title
+  return (
+    <div className="wp-viewer" role="dialog" aria-modal="true" aria-label={title || 'Picture'} onKeyDown={onKey}>
+      <div className="wp-stage" ref={stage} tabIndex={0} aria-label="Picture. Left and right step, OK starts a slideshow."
+        onWheel={(e) => { if (kind === 'photo') zoomBy(e.deltaY < 0 ? 1.25 : 0.8) }}
+        onDoubleClick={() => setZoom((z) => { if (z > 1) { setPan({ x: 0, y: 0 }); return 1 } return 2.5 })}
+        onPointerDown={(e) => { if (zoom > 1) { drag.current = { x: e.clientX, y: e.clientY, px: pan.x, py: pan.y }; (e.target as Element).setPointerCapture?.(e.pointerId) } }}
+        onPointerMove={(e) => { if (drag.current) setPan({ x: drag.current.px + e.clientX - drag.current.x, y: drag.current.py + e.clientY - drag.current.y }) }}
+        onPointerUp={() => { drag.current = null }}
+        onTouchStart={(e) => { swipe.current = e.touches.length === 1 ? e.touches[0].clientX : null }}
+        onTouchEnd={(e) => {
+          if (swipe.current === null || zoom > 1) return
+          const dx = e.changedTouches[0].clientX - swipe.current
+          if (dx > 60 && prev) onOpen(prev.id); else if (dx < -60 && next) onOpen(next.id)
+        }}>
+        {err && <div className="wp-msg" role="alert">{err}</div>}
+        {kind === 'video' && (
+          <div className="wp-video">
+            <Pic id={id} width={1280} className="wp-img" near={0} />
+            <button className="btn primary wp-playbtn" onClick={() => void host().play(String(id))}><IconPlay size={20} /> Play</button>
+          </div>
+        )}
+        {kind === 'photo' && (
+          <div className="wp-img-wrap" style={{ transform: `translate(${pan.x}px, ${pan.y}px) scale(${zoom})` }}>
+            {/* A sharp preview first, then the full picture. */}
+            <Pic id={id} width={1280} className="wp-img under" near={0} style={{ visibility: loadedFull ? 'hidden' : 'visible' }} />
+            <FullPicture id={id} alt={title || ''} onLoad={() => setLoadedFull(true)} />
+          </div>
+        )}
+        {prev && <button className="wp-nav prev" onClick={() => onOpen(prev.id)} aria-label="Previous picture"><IconLeft size={32} /></button>}
+        {next && <button className="wp-nav next" onClick={() => onOpen(next.id)} aria-label="Next picture"><IconRight size={32} /></button>}
+      </div>
+      <div className="wp-v-bar" role="toolbar" aria-label="Picture actions">
+        <button className="ibtn" onClick={onClose} aria-label="Close" title="Close (Esc)"><IconClose /></button>
+        <div className="wp-v-title"><b>{title}</b>{d && <span>{takenDate(d.takenAt)}{d.takenAt > 0 ? `, ${takenTime(d.takenAt)}` : ''}</span>}</div>
+        {me.canReact && <button className={'ibtn' + (d?.favorite ? ' on' : '')} onClick={() => void toggleFav()} aria-pressed={!!d?.favorite} aria-label="Favourite" title="Favourite (F)">{d?.favorite ? '♥' : '♡'}</button>}
+        {me.canPost && <button className="ibtn" onClick={() => setAlbum(true)} aria-label="Add to album" title="Add to album"><IconPlus /></button>}
+        <button className="ibtn" onClick={() => void host().navigate({ item: String(id) })} aria-label="Open in the app, to share it or show it on another device" title="Open in the app, to share it or show it on another device"><IconExternal /></button>
+        <select className="select sm" value={slide} aria-label="Slideshow" onChange={(e) => setSlide(Number(e.target.value))}>
+          <option value={0}>Slideshow</option>
+          {SLIDE_SECONDS.map((s) => <option key={s} value={s}>{s} s per picture</option>)}
+        </select>
+        <button className="ibtn" onClick={() => setSlide((s) => (s ? 0 : 5))} aria-label={slide ? 'Stop the slideshow' : 'Start the slideshow'}>{slide ? <IconPause /> : <IconPlay />}</button>
+        <button className="ibtn" onClick={() => zoomBy(1.5)} aria-label="Zoom in" title="Zoom in (+)">＋</button>
+        <button className="ibtn" onClick={() => zoomBy(1 / 1.5)} aria-label="Zoom out" title="Zoom out (-)">－</button>
+        <button className={'ibtn' + (info ? ' on' : '')} onClick={() => setInfo(!info)} aria-pressed={info} aria-label="Details" title="Details (I)"><IconInfo /></button>
+      </div>
+      {info && d && <InfoPanel d={d} onClose={() => setInfo(false)} />}
+      {album && d && <AddToAlbum lib={lib} me={me} ids={[d.id]} onClose={() => setAlbum(false)} onDone={() => { setAlbum(false); onChanged() }} />}
+    </div>
+  )
+}
+
+/** The full picture at the widest the host gives. */
+function FullPicture({ id, alt, onLoad }: { id: number; alt: string; onLoad: () => void }) {
+  const [src, setSrc] = useState('')
+  const tried = useRef(false)
+  useEffect(() => {
+    tried.current = false
+    let live = true
+    void pics.url(id, 4096, 'primary').then((u) => { if (live) setSrc(u) }).catch(() => {})
+    return () => { live = false }
+  }, [id])
+  return src ? <img className="wp-img" src={src} alt={alt} draggable={false} onLoad={onLoad}
+    onError={() => { if (!tried.current) { tried.current = true; void pics.url(id, 4096, 'primary', true).then(setSrc).catch(() => {}) } }} /> : null
+}
+
+/** What the picture says about itself, as a list. */
+export function details(d: api.PhotoDetail): [string, string][] {
+  const camera = [d.make && d.model.startsWith(d.make) ? '' : d.make, d.model].filter(Boolean).join(' ')
+  const exposure = [d.fNumber ? `f/${d.fNumber.toFixed(1)}` : '', d.exposure ? `${d.exposure} s` : '', d.iso ? `ISO ${d.iso}` : '', d.focalMm ? `${Math.round(d.focalMm)} mm` : ''].filter(Boolean).join(' · ')
+  const rows: [string, string][] = [
+    ['Taken', d.takenAt > 0 ? `${takenDate(d.takenAt)}, ${takenTime(d.takenAt)}` : ''],
+    ['File', d.fileName],
+    ['Size', d.width && d.height ? `${d.width} × ${d.height}` : ''],
+    ['File size', fmtSize(d.sizeBytes)],
+    ['Folder', d.folder],
+    ['Camera', camera],
+    ['Lens', d.lens],
+    ['Exposure', exposure],
+    ['Place', d.lat != null && d.lon != null ? `${d.lat.toFixed(5)}, ${d.lon.toFixed(5)}` : ''],
+    ['Altitude', d.alt ? `${Math.round(d.alt)} m above sea level` : ''],
+  ]
+  return rows.filter(([, v]) => v)
+}
+
+function InfoPanel({ d, onClose }: { d: api.PhotoDetail; onClose: () => void }) {
+  return (
+    <aside className="wp-info" aria-label="Details">
+      <div className="wp-info-head"><h2>Details</h2><button className="ibtn" onClick={onClose} aria-label="Close details"><IconClose /></button></div>
+      <dl>{details(d).map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
+    </aside>
+  )
+}

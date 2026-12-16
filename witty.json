@@ -2,12 +2,12 @@
   "$schema": "https://schemas.wittymediaserver.com/module/7/manifest.json",
   "id": "wittyphotos",
   "name": "WittyPhotos",
-  "version": "0.7.0-alpha",
+  "version": "0.8.0-alpha",
   "publisher": "wittywilla",
   "license": "AGPL-3.0-or-later",
   "repo": "wittywilla/WittyPhotos",
   "status": "incomplete",
-  "statusNote": "The photo screens (timeline, albums, map and viewer in the web and desktop apps) aren't part of this version yet.",
+  "statusNote": "Upload from the page, the share dialog, \"Live\" pictures and showing a picture on another device aren't in the photo pages yet.",
   "api": "7",
   "server": ">=0.10.0-alpha <0.11.0",
   "summary": "Photo libraries: what a photo says about itself (RAW files too), albums, and the map.",
@@ -22,7 +22,11 @@
     },
     {
       "capability": "library.read",
-      "why": "Checks which libraries and pictures a person may see, so an album never shows anyone more than the library does."
+      "why": "Lists the photo libraries and the pictures in them for each person, so the timeline, folders, albums and map show no one more than the library does."
+    },
+    {
+      "capability": "library.write",
+      "why": "Asks the server to scan a photo library again when an administrator presses Scan on its page. It changes nothing else."
     },
     {
       "capability": "media.read",
@@ -102,5 +106,26 @@
     "backup": "library",
     "uninstall": "ask",
     "personal": true
+  },
+  "views": {
+    "timeline": {
+      "root": "web/dist/timeline",
+      "title": "Photos",
+      "fallback": false
+    },
+    "map": {
+      "root": "web/dist/map",
+      "title": "Photo map",
+      "fallback": false,
+      "images": [
+        "https://tile.openstreetmap.org",
+        "https://a.basemaps.cartocdn.com",
+        "https://b.basemaps.cartocdn.com",
+        "https://c.basemaps.cartocdn.com",
+        "https://tiles.stadiamaps.com",
+        "https://tile.thunderforest.com",
+        "https://server.arcgisonline.com"
+      ]
+    }
   }
 }

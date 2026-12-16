@@ -7,8 +7,10 @@
 
 use crate::albums::{Albums, MAX_ALBUMS_PER_ACCOUNT};
 use crate::host::{Hosting, ItemInfo};
-use crate::map::{online_map, valid_map_credit, valid_map_tiles};
+use crate::map::{TILE_ORIGINS, online_map, valid_map_credit, valid_map_tiles};
 use crate::model::{Album, Fail, MapSource, Who};
+use crate::pages::{OUTLINE, Pages, Scans};
+use crate::photos::{BBox, Entry, Recent, clock_seconds, year_month};
 use crate::routes::{self, ROUTES, who_of};
 use crate::scan::{self, FileRef, Files};
 use crate::sources::{self, SOURCE_ALBUM, SOURCE_ALBUMS};
@@ -28,6 +30,43 @@ struct Server {
     hidden: Mutex<HashMap<i64, HashSet<i64>>>,
     /// An account to the only libraries it may open (none listed: all).
     libs_of: Mutex<HashMap<i64, HashSet<i64>>>,
+    /// The libraries the server was asked to scan.
+    rescans: Mutex<Vec<i64>>,
+    /// What each account set for itself.
+    mine: Mutex<HashMap<i64, BTreeMap<String, Value>>>,
+    /// How many pages of a library's pictures the server was asked for.
+    pages: Mutex<usize>,
+}
+
+/// What the server says of a picture. Library 1 is a plain run of pictures, one a day from the
+/// first of March 2020; library 2 is a small trip: three pictures in March 2021 (two in Paris, one
+/// in Sydney, in folders), two in April 2021 (the second a video at the top), and one with no date.
+fn entry(id: i64, library: i64) -> Entry {
+    let at = |clock: &str| clock_seconds(clock).unwrap();
+    let mut e = Entry {
+        id,
+        library,
+        title: format!("IMG_{id}"),
+        width: 4000,
+        height: 3000,
+        file_name: format!("IMG_{id}.jpg"),
+        ..Entry::default()
+    };
+    match id {
+        1..=1200 => e.taken = at("2020-03-01T12:00:00") + (id - 1) * 86_400,
+        2001 => (e.taken, e.folder, e.lat, e.lon) = (at("2021-03-10T09:00:00"), "Trip/Day1".into(), Some(48.8566), Some(2.3522)),
+        2002 => (e.taken, e.folder, e.lat, e.lon) = (at("2021-03-10T09:30:00"), "Trip/Day1".into(), Some(48.8606), Some(2.3376)),
+        2003 => (e.taken, e.folder, e.lat, e.lon) = (at("2021-03-20T18:00:00"), "Trip/Day2".into(), Some(-33.8688), Some(151.2093)),
+        2004 => (e.taken, e.folder, e.make, e.model) = (at("2021-04-02T08:00:00"), "Trip".into(), "Acme".into(), "Cam 5".into()),
+        2005 => (e.taken, e.video) = (at("2021-04-03T08:00:00"), true),
+        2006 => {}
+        _ => e.taken = at("2021-01-01T00:00:00"),
+    }
+    if id == 2001 {
+        (e.lens, e.exposure, e.f_number, e.iso, e.focal_mm, e.alt, e.size) =
+            ("24-70".into(), "1/250".into(), 2.8, 200.0, 35.0, 35.0, 4_000_000);
+    }
+    e
 }
 
 impl Server {
@@ -74,6 +113,44 @@ impl Hosting for FakeHost {
     async fn all_photo_libraries(&self) -> Result<HashSet<i64>, Fail> {
         Ok(HashSet::from([1, 2]))
     }
+
+    async fn photo_library_names(&self) -> Result<Vec<(i64, String)>, Fail> {
+        let only = self.server.libs_of.lock().unwrap().get(&self.user).cloned();
+        Ok([(1, "Family"), (2, "Trips")]
+            .into_iter()
+            .filter(|(id, _)| only.as_ref().is_none_or(|o| o.contains(id)))
+            .map(|(i, n)| (i, n.to_owned()))
+            .collect())
+    }
+
+    async fn page(&self, library: i64, cursor: Option<String>) -> Result<(Vec<Entry>, Option<String>), Fail> {
+        *self.server.pages.lock().unwrap() += 1;
+        let mut ids: Vec<i64> =
+            self.server.items.iter().filter(|(id, lib)| **lib == library && self.server.sees(self.user, **id)).map(|(id, _)| *id).collect();
+        ids.sort_unstable();
+        let from: usize = cursor.map_or(0, |c| c.parse().unwrap());
+        let end = ids.len().min(from + 500);
+        let next = (end < ids.len()).then(|| end.to_string());
+        Ok((ids[from..end].iter().map(|&id| entry(id, library)).collect(), next))
+    }
+
+    async fn entries(&self, ids: &[i64]) -> Result<Vec<Entry>, Fail> {
+        Ok(ids.iter().filter(|&&id| self.server.sees(self.user, id)).map(|&id| entry(id, self.server.items[&id])).collect())
+    }
+
+    async fn rescan(&self, library: i64) -> Result<(), Fail> {
+        self.server.rescans.lock().unwrap().push(library);
+        Ok(())
+    }
+
+    async fn my_settings(&self) -> Result<BTreeMap<String, Value>, Fail> {
+        Ok(self.server.mine.lock().unwrap().get(&self.user).cloned().unwrap_or_default())
+    }
+
+    async fn set_my_setting(&self, key: &str, value: Value) -> Result<(), Fail> {
+        self.server.mine.lock().unwrap().entry(self.user).or_default().insert(key.to_owned(), value);
+        Ok(())
+    }
 }
 
 /// A person, as the host says it.
@@ -105,6 +182,8 @@ impl P {
 }
 
 struct TestApp {
+    recent: Recent,
+    scans: Scans,
     state: State,
     server: Arc<Server>,
     max_albums: usize,
@@ -115,11 +194,19 @@ impl TestApp {
     fn new() -> Self {
         let dir = tempfile::tempdir().unwrap();
         let mut items: HashMap<i64, i64> = (1..=1200).map(|i| (i, 1)).collect();
-        items.extend((2001..=2010).map(|i| (i, 2)));
+        items.extend((2001..=2006).map(|i| (i, 2)));
         items.insert(9001, 9);
-        let server = Arc::new(Server { settings: Mutex::default(), items, hidden: Mutex::default(), libs_of: Mutex::default() });
+        let server = Arc::new(Server {
+            settings: Mutex::default(),
+            items,
+            hidden: Mutex::default(),
+            libs_of: Mutex::default(),
+            rescans: Mutex::default(),
+            mine: Mutex::default(),
+            pages: Mutex::default(),
+        });
         let state = State::new(Some(dir.path().join("data")));
-        Self { state, server, max_albums: MAX_ALBUMS_PER_ACCOUNT, dir }
+        Self { recent: Recent::default(), scans: Scans::default(), state, server, max_albums: MAX_ALBUMS_PER_ACCOUNT, dir }
     }
 
     fn hide(&self, user: i64, items: &[i64]) {
@@ -136,6 +223,7 @@ impl TestApp {
         let db = self.state.db().unwrap();
         let host = FakeHost { server: self.server.clone(), user: u.id };
         let a = Albums { db: &db, host: &host, who: &who, max_albums: self.max_albums };
+        let p = Pages { db: &db, host: &host, who: &who, recent: &self.recent, scans: &self.scans };
         let (path, query) = target.split_once('?').unwrap_or((target, ""));
         let q: Vec<(String, String)> = query
             .split('&')
@@ -154,6 +242,17 @@ impl TestApp {
             ("POST", ["albums", id, "items"]) => routes::do_add(&a, id, &bytes).await,
             ("DELETE", ["albums", id, "items"]) => routes::do_remove(&a, id, &bytes),
             ("GET", ["map"]) => routes::do_map(&host).await,
+            ("PUT", ["map", "outline"]) => routes::do_outline(&p, &bytes).await,
+            ("GET", ["me"]) => routes::do_me(&who),
+            ("GET", ["libraries"]) => routes::do_libraries(&p).await,
+            ("GET", ["libraries", id, "scan"]) => routes::do_scan_state(&p, id).await,
+            ("POST", ["libraries", id, "scan"]) => routes::do_scan(&p, id).await,
+            ("GET", ["photos"]) => routes::do_photos(&p, &q).await,
+            ("GET", ["photos", "months"]) => routes::do_months(&p, &q).await,
+            ("GET", ["photos", "folders"]) => routes::do_folders(&p, &q).await,
+            ("GET", ["photos", "places"]) => routes::do_places(&p, &q).await,
+            ("GET", ["photos", id]) => routes::do_photo(&p, id).await,
+            ("PUT", ["photos", id, "favorite"]) => routes::do_favorite(&p, id, &bytes).await,
             _ => panic!("{method} {target} isn't a route"),
         };
         match done {
@@ -353,15 +452,17 @@ async fn albums_holding_an_item() {
 async fn map() {
     let ta = TestApp::new();
     let get = || async { serde_json::from_value::<MapSource>(ta.call("GET", "/map", &GUEST, None).await.1).unwrap() };
+    // The person's own choice of the outline comes with it.
+    assert_eq!(ta.call("GET", "/map", &ANN, None).await.1["outline"], false);
     assert_eq!(get().await, MapSource::default(), "default");
     let set = |k: &str, v: Value| {
         ta.server.settings.lock().unwrap().insert(k.to_owned(), v);
     };
     set("mapOnline", json!(true));
-    set("mapTiles", json!("https://tiles.example/{z}/{x}/{y}.png"));
+    set("mapTiles", json!("https://tile.openstreetmap.org/{z}/{x}/{y}.png"));
     set("mapAttribution", json!("© Example contributors"));
     let m = get().await;
-    assert!(m.tiles == "https://tiles.example/{z}/{x}/{y}.png" && m.attribution == "© Example contributors", "on: {m:?}");
+    assert!(m.tiles == "https://tile.openstreetmap.org/{z}/{x}/{y}.png" && m.attribution == "© Example contributors", "on: {m:?}");
     set("mapAttribution", json!("<img src=x onerror=alert(1)>"));
     let m = get().await;
     assert!(m.attribution.is_empty() && !m.tiles.is_empty(), "bad credit: {m:?}");
@@ -369,8 +470,9 @@ async fn map() {
     assert_eq!(get().await, MapSource::default(), "off");
     set("mapOnline", json!(true));
     for bad in [
-        "http://tiles.example/{z}/{x}/{y}.png",
-        "https://tiles.example/{z}/{x}.png",
+        "http://tile.openstreetmap.org/{z}/{x}/{y}.png",
+        "https://tile.openstreetmap.org/{z}/{x}.png",
+        "https://tiles.example/{z}/{x}/{y}.png",
         "https://t.example/{z}/{x}/{y}.png\"><script>",
         "javascript:alert(1)//{z}{x}{y}",
     ] {
@@ -385,17 +487,24 @@ async fn map() {
 fn valid_map_tiles_and_credit() {
     let cases = [
         ("", true),
-        ("https://a.example/{z}/{x}/{y}.png", true),
-        ("https://a.example/{z}/{y}/{x}@2x.png?key=1", true),
-        ("http://a.example/{z}/{x}/{y}.png", false),
-        ("https://a.example/{z}/{x}.png", false),
-        ("https://a.example/{z}/{x}/{y}.png'", false),
-        ("https://a.example/{z}/{x}/{y} .png", false),
+        ("https://tile.openstreetmap.org/{z}/{x}/{y}.png", true),
+        ("https://server.arcgisonline.com/{z}/{y}/{x}@2x.png?key=1", true),
+        ("https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}.png", true),
+        ("http://tile.openstreetmap.org/{z}/{x}/{y}.png", false),
+        ("https://tile.openstreetmap.org/{z}/{x}.png", false),
+        ("https://tile.openstreetmap.org/{z}/{x}/{y}.png'", false),
+        ("https://tile.openstreetmap.org/{z}/{x}/{y} .png", false),
+        // A host the map view can't load pictures from can't be an online map.
+        ("https://a.example/{z}/{x}/{y}.png", false),
+        ("https://tile.openstreetmap.org.example/{z}/{x}/{y}.png", false),
+        ("https://x@tile.openstreetmap.org/{z}/{x}/{y}.png", false),
+        ("https://{s}.example/{z}/{x}/{y}.png", false),
+        ("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", false),
     ];
     for (v, want) in cases {
         assert_eq!(valid_map_tiles(v), want, "{v:?}");
     }
-    assert!(!valid_map_tiles(&format!("https://a.example/{}{{z}}/{{x}}/{{y}}", "a".repeat(400))));
+    assert!(!valid_map_tiles(&format!("https://tile.openstreetmap.org/{}{{z}}/{{x}}/{{y}}", "a".repeat(400))));
     assert!(!valid_map_credit("a\nb") && !valid_map_credit(&"a".repeat(201)) && valid_map_credit("© OpenStreetMap contributors"));
     assert_eq!(online_map(&BTreeMap::new()), MapSource::default());
 }
@@ -488,8 +597,7 @@ async fn sources() {
     }
 }
 
-/// Every route of `api.json` is one the module answers, and the other way round; the albums and
-/// the map are the eight routes `integration.json` lists for the web part.
+/// Every route of `api.json` is one the module answers, and the other way round.
 #[test]
 fn integration_routes() {
     let api: Value = serde_json::from_str(include_str!("../../../api.json")).unwrap();
@@ -504,16 +612,6 @@ fn integration_routes() {
     documented.sort();
     answered.sort();
     assert_eq!(documented, answered);
-    let integration: Value = serde_json::from_str(include_str!("../../../integration.json")).unwrap();
-    let mut n = 0;
-    for r in integration["http"].as_array().unwrap() {
-        for m in r["methods"].as_array().unwrap() {
-            n += 1;
-            let key = (m.as_str().unwrap().to_owned(), r["path"].as_str().unwrap().to_owned());
-            assert!(ROUTES.iter().any(|(rm, rp, _)| (rm.to_string(), rp.to_string()) == key), "{key:?} isn't answered");
-        }
-    }
-    assert_eq!(n, 8, "integration.json lists {n} routes; the module answers 8 of them");
 }
 
 /// The refusals for who is asking.
@@ -562,11 +660,15 @@ fn manifest_lists_raw_extensions() {
 #[test]
 fn manifest_matches_the_program() {
     let m: Value = serde_json::from_str(include_str!("../../../witty.json")).unwrap();
-    assert!(m["id"] == "wittyphotos" && m["api"] == "7" && m["version"] == "0.7.0-alpha", "{}", m["id"]);
+    assert!(m["id"] == "wittyphotos" && m["api"] == "7" && m["version"] == env!("CARGO_PKG_VERSION"), "{}", m["id"]);
     assert_eq!(m["server"], ">=0.10.0-alpha <0.11.0");
     assert_eq!(m["categories"], json!(["photos"]));
     let caps: Vec<&str> = m["permissions"].as_array().unwrap().iter().map(|p| p["capability"].as_str().unwrap()).collect();
-    assert_eq!(caps, ["data", "library.read", "media.read", "users.read"], "no network: nothing leaves the server");
+    assert_eq!(
+        caps,
+        ["data", "library.read", "library.write", "media.read", "users.read"],
+        "no network: the module reaches nothing outside"
+    );
     for p in m["permissions"].as_array().unwrap() {
         assert!(!p["why"].as_str().unwrap().is_empty());
     }
@@ -587,48 +689,367 @@ fn manifest_matches_the_program() {
     assert!(m["processes"]["main"]["limits"]["memory"].as_str().is_some());
 }
 
-/// `integration.json` stays for the web part, which is built from it: it still says what the web
-/// part expects.
+// ---- The pages
+
+fn rows(v: &Value) -> Vec<(i64, i64)> {
+    v.as_array().unwrap().iter().map(|m| (m["ym"].as_i64().unwrap(), m["count"].as_i64().unwrap())).collect()
+}
+
+fn ids_of(v: &Value) -> Vec<i64> {
+    v["photos"].as_array().unwrap().iter().map(|p| p["id"].as_i64().unwrap()).collect()
+}
+
 #[test]
-fn integration_file() {
-    let i: Value = serde_json::from_str(include_str!("../../../integration.json")).unwrap();
-    assert_eq!(i["module"], "wittyphotos");
-    assert_eq!(i["web"]["takeover"][0]["libraryKind"], "photos");
-    assert_eq!(i["web"]["takeover"][0]["route"], "/photos/library/{library}");
-    assert_eq!(i["data"]["store"], "sqlite");
-    for r in i["http"].as_array().unwrap() {
-        assert_eq!(r["auth"], "user", "{}", r["path"]);
+fn clocks_and_months() {
+    // A camera's clock as seconds, and the month it falls in, across the leap day and the new year.
+    for (clock, ym) in [
+        ("2020-02-29T23:59:59", 202_002),
+        ("2020-03-01T00:00:00", 202_003),
+        ("2021-12-31T23:59:59", 202_112),
+        ("1999-01-01T00:00:00", 199_901),
+    ] {
+        assert_eq!(year_month(clock_seconds(clock).unwrap()), ym, "{clock}");
+    }
+    assert_eq!(clock_seconds("1970-01-02T00:00:00"), Some(86_400));
+    for bad in ["", "2020-13-01T00:00:00", "2020-02", "not a time at all!!", "2020-02-29T25:00:00"] {
+        assert!(clock_seconds(bad).is_none(), "{bad:?}");
+    }
+    assert_eq!(year_month(0), 0);
+}
+
+#[test]
+fn entries_read_what_the_server_says() {
+    use witty::host::{Item, ItemFile};
+    let fields = |pairs: &[(&str, Value)]| pairs.iter().map(|(k, v)| ((*k).to_owned(), v.clone())).collect();
+    let item = Item {
+        id: "7".into(),
+        library: "2".into(),
+        kind: "photo".into(),
+        title: "Beach".into(),
+        files: vec![ItemFile { index: 0, name: "Trip/Day1/IMG_7.NEF".into(), size: 99, mime: None }],
+        fields: fields(&[
+            ("wittyphotos.taken", json!("2021-03-10T09:00:00")),
+            ("wittyphotos.latitude", json!(48.5)),
+            ("wittyphotos.longitude", json!(2.5)),
+            ("wittyphotos.width", json!(6000)),
+            ("make", json!("Acme")),
+        ]),
+        ..Item::default()
+    };
+    let e = crate::photos::entry_of(&item).unwrap();
+    assert_eq!((e.id, e.library, e.folder.as_str(), e.file_name.as_str()), (7, 2, "Trip/Day1", "IMG_7.NEF"));
+    assert!(e.raw && !e.video && e.width == 6000 && e.make == "Acme" && e.lat == Some(48.5), "{e:?}");
+    assert_eq!(year_month(e.taken), 202_103);
+    // A place outside the Earth, and an item the module can't number, are left out.
+    let odd = Item { fields: fields(&[("latitude", json!(120.0)), ("longitude", json!(5.0))]), ..item.clone() };
+    assert_eq!(crate::photos::entry_of(&odd).unwrap().lat, None);
+    assert!(crate::photos::entry_of(&Item { id: "x".into(), ..item }).is_none());
+}
+
+/// PHO-019: the timeline's months, newest first, and the pictures of each; PHO-018: nothing of
+/// another library, a film, or what the person can't see.
+#[tokio::test]
+async fn timeline_months_and_pages() {
+    let ta = TestApp::new();
+    let (code, v) = ta.call("GET", "/photos/months?library=2", &ANN, None).await;
+    assert_eq!(code, 200, "{v}");
+    assert_eq!(rows(&v), [(202_104, 2), (202_103, 3), (0, 1)], "the undated come last");
+    let (_, v) = ta.call("GET", "/photos?library=2&ym=202103", &ANN, None).await;
+    assert_eq!(ids_of(&v), [2003, 2002, 2001], "newest first");
+    assert_eq!(v["nextCursor"], "");
+    let p = &v["photos"][2];
+    assert!(p["title"] == "IMG_2001" && p["kind"] == "photo" && p["width"] == 4000 && p["favorite"] == false, "{p}");
+    let (_, v) = ta.call("GET", "/photos?library=2&ym=202104", &ANN, None).await;
+    assert_eq!(v["photos"][0]["kind"], "video");
+    let (_, v) = ta.call("GET", "/photos?library=2&ym=0", &ANN, None).await;
+    assert_eq!(ids_of(&v), [2006]);
+    // A long library comes in pages of the size asked for, every picture once.
+    let mut seen = vec![];
+    let mut target = "/photos?library=1&limit=500".to_owned();
+    loop {
+        let (code, v) = ta.call("GET", &target, &ANN, None).await;
+        assert_eq!(code, 200, "{v}");
+        seen.extend(ids_of(&v));
+        match v["nextCursor"].as_str().unwrap() {
+            "" => break,
+            c => target = format!("/photos?library=1&limit=500&cursor={c}"),
+        }
+    }
+    assert!(
+        seen.len() == 1200 && seen[0] == 1200 && seen[1199] == 1 && seen.iter().collect::<HashSet<_>>().len() == 1200,
+        "{}",
+        seen.len()
+    );
+    let (_, v) = ta.call("GET", "/photos/months?library=1", &ANN, None).await;
+    assert_eq!(rows(&v).iter().map(|r| r.1).sum::<i64>(), 1200);
+    assert!(rows(&v).windows(2).all(|w| w[0].0 > w[1].0), "newest first: {v}");
+    // What the person can't see isn't counted, and a library read once isn't read again at once.
+    ta.hide(3, &[2001, 2002]);
+    let (_, v) = ta.call("GET", "/photos/months?library=2", &BOB, None).await;
+    assert_eq!(rows(&v), [(202_104, 2), (202_103, 1), (0, 1)]);
+    let before = *ta.server.pages.lock().unwrap();
+    ta.call("GET", "/photos?library=2&ym=202104", &BOB, None).await;
+    ta.call("GET", "/photos/folders?library=2", &BOB, None).await;
+    assert_eq!(*ta.server.pages.lock().unwrap(), before, "asked the server again");
+    // Not a photo library, no library, a library the person can't open, nobody, and mistakes.
+    for target in ["/photos/months?library=9", "/photos/months", "/photos?library=77", "/photos/folders?library=x"] {
+        let want = if target.ends_with('x') { 400 } else { 404 };
+        assert_eq!(ta.call("GET", target, &ANN, None).await.0, want, "{target}");
+    }
+    ta.server.libs_of.lock().unwrap().insert(6, HashSet::from([2]));
+    let lim = P { id: 6, admin: false, kind: "adult", limited: true };
+    assert_eq!(ta.call("GET", "/photos/months?library=1", &lim, None).await.0, 404, "a library the profile may not open");
+    assert_eq!(ta.call("GET", "/photos/months?library=2", &lim, None).await.0, 200);
+    assert_eq!(ta.call("GET", "/photos/months?library=2", &NOBODY, None).await.0, 401);
+    for bad in ["limit=x", "cursor=x", "ym=x", "bbox=1,2,3", "album=x"] {
+        assert_eq!(ta.call("GET", &format!("/photos?library=2&{bad}"), &ANN, None).await.0, 400, "{bad}");
     }
 }
 
-/// `sdui.json` is a file a server reads: its sources and settings are the ones the module answers
-/// and `settings.json` holds.
-#[test]
-fn sdui_file() {
-    let ui: Value = serde_json::from_str(include_str!("../../../sdui.json")).unwrap();
-    assert_eq!(ui["module"], "wittyphotos");
-    let sources: Vec<&str> = ui["sources"].as_array().unwrap().iter().map(|s| s["type"].as_str().unwrap()).collect();
-    assert_eq!(sources, [SOURCE_ALBUMS, SOURCE_ALBUM]);
-    let mut keys: Vec<&str> =
-        ui["settings"][0]["groups"][0]["rows"].as_array().unwrap().iter().map(|r| r["key"].as_str().unwrap()).collect();
-    let schema: Value = serde_json::from_str(include_str!("../../../settings.json")).unwrap();
-    let mut have: Vec<&str> = schema["properties"].as_object().unwrap().keys().map(String::as_str).collect();
-    have.sort_unstable();
-    keys.sort_unstable();
-    assert_eq!(keys, have);
-    assert_eq!(schema["properties"]["mapOnline"]["default"], false);
-    assert_eq!(schema["properties"]["mapTiles"]["default"], "");
+/// The page asks who is looking, to know what to offer: albums for grown-ups, hearts for all but guests.
+#[tokio::test]
+async fn me() {
+    let ta = TestApp::new();
+    for (u, post, react) in [(ANN, true, true), (KID, false, true), (GUEST, false, false), (ADMIN, true, true)] {
+        let (code, v) = ta.call("GET", "/me", &u, None).await;
+        assert!(
+            code == 200 && v["id"] == u.id && v["canPost"] == post && v["canReact"] == react && v["admin"] == u.admin,
+            "{} {v}",
+            u.kind
+        );
+    }
+    assert_eq!(ta.call("GET", "/me", &NOBODY, None).await.0, 401);
 }
 
-/// The pages every app draws are in `sdui.json`, with the timeline view the native apps keep.
-#[test]
-fn server_reads_it() {
-    let ui: Value = serde_json::from_str(include_str!("../../../sdui.json")).unwrap();
-    assert_eq!(ui["pages"][0]["sections"][0]["props"]["view"], "photoTimeline");
-    let ids: Vec<&str> = ui["pages"].as_array().unwrap().iter().map(|p| p["id"].as_str().unwrap()).collect();
-    for id in ["wittyphotos-library", "wittyphotos", "wittyphotos-albums", "wittyphotos-album"] {
-        assert!(ids.contains(&id), "no page {id}");
+/// PHO-018 (the libraries a person opens), PHO-020 (search), PHO-025 (folders).
+#[tokio::test]
+async fn libraries_search_and_folders() {
+    let ta = TestApp::new();
+    let (_, v) = ta.call("GET", "/libraries", &ANN, None).await;
+    assert_eq!(v, json!([{"id": 1, "name": "Family"}, {"id": 2, "name": "Trips"}]));
+    ta.server.libs_of.lock().unwrap().insert(3, HashSet::from([2]));
+    let (_, v) = ta.call("GET", "/libraries", &BOB, None).await;
+    assert_eq!(v, json!([{"id": 2, "name": "Trips"}]), "only the libraries the person may open");
+    assert_eq!(ta.call("GET", "/libraries", &NOBODY, None).await.0, 401);
+    // Words match a picture's name, folder or camera, all of them.
+    for (q, want) in [("day1", vec![2002, 2001]), ("ACME", vec![2004]), ("cam", vec![2004]), ("img_2003", vec![2003]), ("nothing", vec![])]
+    {
+        let (code, v) = ta.call("GET", &format!("/photos?library=2&search={q}"), &ANN, None).await;
+        assert_eq!((code, ids_of(&v)), (200, want), "{q}");
     }
+    let (_, v) = ta.call("GET", "/photos/months?library=2&search=trip", &ANN, None).await;
+    assert_eq!(rows(&v), [(202_104, 1), (202_103, 3)]);
+    // Folders: the top one has no name; each with the newest as its cover.
+    let (_, v) = ta.call("GET", "/photos/folders?library=2", &ANN, None).await;
+    let f: Vec<(String, i64, i64)> = v
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|r| (r["folder"].as_str().unwrap().to_owned(), r["count"].as_i64().unwrap(), r["coverId"].as_i64().unwrap()))
+        .collect();
+    assert_eq!(f, [("".into(), 2, 2005), ("Trip".into(), 1, 2004), ("Trip/Day1".into(), 2, 2002), ("Trip/Day2".into(), 1, 2003)]);
+    let (_, v) = ta.call("GET", "/photos?library=2&folder=Trip/Day1", &ANN, None).await;
+    assert_eq!(ids_of(&v), [2002, 2001], "a folder's own pictures, not its sub-folders'");
+    // The top folder's pictures are those in no folder, the dated first.
+    let (_, v) = ta.call("GET", "/photos?library=2&folder=", &ANN, None).await;
+    assert_eq!(ids_of(&v), [2005, 2006]);
+}
+
+/// PHO-021 (favourites) and PHO-031 (the heart on a picture): each person's own, undone on request,
+/// never for what they can't see, and gone with the account.
+#[tokio::test]
+async fn favourites() {
+    let ta = TestApp::new();
+    let put = |id: i64, on: bool, u: P| {
+        let ta = &ta;
+        async move { ta.call("PUT", &format!("/photos/{id}/favorite"), &u, Some(json!({"on": on}))).await }
+    };
+    assert_eq!(put(2001, true, ANN).await, (200, json!({"favorite": true})));
+    assert_eq!(put(2003, true, ANN).await.0, 200);
+    assert_eq!(put(2003, true, ANN).await.0, 200, "again is fine");
+    put(2002, true, BOB).await;
+    let fav = |u: P| {
+        let ta = &ta;
+        async move { ids_of(&ta.call("GET", "/photos?library=2&favorites=1", &u, None).await.1) }
+    };
+    assert_eq!(fav(ANN).await, [2003, 2001]);
+    assert_eq!(fav(BOB).await, [2002], "each person's own");
+    let (_, v) = ta.call("GET", "/photos/months?library=2&favorites=1", &ANN, None).await;
+    assert_eq!(rows(&v), [(202_103, 2)]);
+    let (_, v) = ta.call("GET", "/photos?library=2&ym=202103", &ANN, None).await;
+    assert_eq!(v["photos"].as_array().unwrap().iter().map(|p| p["favorite"].as_bool().unwrap()).collect::<Vec<_>>(), [true, false, true]);
+    assert_eq!(put(2001, false, ANN).await.1, json!({"favorite": false}));
+    assert_eq!(fav(ANN).await, [2003]);
+    // Refused: a guest, a picture of a film library, one that can't be seen, nobody, and a bad body.
+    assert_eq!(put(2001, true, GUEST).await.0, 403);
+    assert_eq!(put(9001, true, ANN).await.0, 404);
+    ta.hide(2, &[2004]);
+    assert_eq!(put(2004, true, ANN).await.0, 404);
+    assert_eq!(put(2001, true, NOBODY).await.0, 401);
+    assert_eq!(ta.call("PUT", "/photos/2001/favorite", &ANN, Some(json!({"on": "yes"}))).await.0, 400);
+    // The favourites with an album: both must hold.
+    let al = ta.make(&ANN, 2, "Paris", false).await;
+    ta.call("POST", &format!("/albums/{}/items", al.id), &ANN, Some(json!({"ids": [2001, 2003]}))).await;
+    let (_, v) = ta.call("GET", &format!("/photos?library=2&album={}", al.id), &ANN, None).await;
+    assert_eq!(ids_of(&v), [2003, 2001], "an album's pictures");
+    let (_, v) = ta.call("GET", &format!("/photos?library=2&album={}&favorites=1", al.id), &ANN, None).await;
+    assert_eq!(ids_of(&v), [2003]);
+    assert_eq!(ta.call("GET", &format!("/photos?library=2&album={}", al.id), &BOB, None).await.0, 404, "a private album");
+    assert_eq!(ta.call("GET", &format!("/photos?library=1&album={}", al.id), &ANN, None).await.0, 404, "an album of another library");
+    // The account goes, and so do its favourites, and a library the server lost takes its own.
+    ta.state.heard("user.deleted", &json!({"user": 3})).unwrap();
+    assert_eq!(fav(BOB).await, Vec::<i64>::new());
+    ta.state.forget_gone(&HashSet::from([1])).unwrap();
+    assert_eq!(ta.state.db().unwrap().count("SELECT COUNT(*) FROM favorites"), 0);
+}
+
+/// PHO-033: one picture's details, for the person who may see it.
+#[tokio::test]
+async fn photo_details() {
+    let ta = TestApp::new();
+    let (code, v) = ta.call("GET", "/photos/2001", &ANN, None).await;
+    assert_eq!(code, 200, "{v}");
+    assert!(
+        v["title"] == "IMG_2001"
+            && v["fileName"] == "IMG_2001.jpg"
+            && v["folder"] == "Trip/Day1"
+            && v["sizeBytes"] == 4_000_000
+            && v["exposure"] == "1/250"
+            && v["fNumber"] == 2.8
+            && v["iso"] == 200.0
+            && v["focalMm"] == 35.0
+            && v["lens"] == "24-70"
+            && v["lat"] == 48.8566
+            && v["lon"] == 2.3522
+            && v["alt"] == 35.0
+            && v["favorite"] == false,
+        "{v}"
+    );
+    let (_, none) = ta.call("GET", "/photos/2004", &ANN, None).await;
+    assert!(none.get("lat").is_none() && none["make"] == "Acme" && none["model"] == "Cam 5", "{none}");
+    ta.hide(3, &[2001]);
+    for (id, who) in [(2001, BOB), (9001, ANN), (424_242, ANN)] {
+        assert_eq!(ta.call("GET", &format!("/photos/{id}"), &who, None).await.0, 404, "{id}");
+    }
+    assert_eq!(ta.call("GET", "/photos/x", &ANN, None).await.0, 404);
+    assert_eq!(ta.call("GET", "/photos/2001", &NOBODY, None).await.0, 401);
+}
+
+/// PHO-034: the map's groups split as it zooms, only pictures with a place are on it, and the
+/// start view comes from where they all are.
+#[tokio::test]
+async fn map_groups() {
+    let ta = TestApp::new();
+    let places = |q: &str, u: P| {
+        let ta = &ta;
+        let target = format!("/photos/places?library=2{q}");
+        async move { ta.call("GET", &target, &u, None).await }
+    };
+    // Zoomed out, the two in Paris are one pin and Sydney another; zoomed in, three.
+    let (code, v) = places("&zoom=0", ANN).await;
+    assert_eq!(code, 200, "{v}");
+    let c = v["clusters"].as_array().unwrap();
+    assert_eq!(c.len(), 2, "{v}");
+    assert_eq!((c[0]["count"].as_i64(), c[0]["coverId"].as_i64()), (Some(2), Some(2002)), "the newest of the two");
+    assert!(
+        c[0]["south"].as_f64().unwrap() < c[0]["north"].as_f64().unwrap() && c[0]["from"].as_i64().unwrap() < c[0]["to"].as_i64().unwrap(),
+        "{}",
+        c[0]
+    );
+    assert_eq!(c[1]["count"], 1);
+    assert_eq!(v["truncated"], false);
+    assert_eq!(places("&zoom=14", ANN).await.1["clusters"].as_array().unwrap().len(), 3);
+    // Only what is in the box; one that crosses the date line takes both sides.
+    let (_, v) = places("&zoom=14&bbox=40,0,60,10", ANN).await;
+    assert_eq!(v["clusters"].as_array().unwrap().len(), 2, "Paris only");
+    let (_, v) = places("&zoom=14&bbox=-50,100,-20,-170", ANN).await;
+    assert_eq!(v["clusters"].as_array().unwrap().len(), 1, "Sydney, across the date line: {v}");
+    // Where every one of them is, to start the map around.
+    let (_, v) = places("&fit=1", ANN).await;
+    let b = &v["bounds"];
+    assert!(
+        v["clusters"].as_array().unwrap().is_empty()
+            && b["count"] == 3
+            && b["south"] == -33.8688
+            && b["north"] == 48.8606
+            && b["west"] == 2.3376
+            && b["east"] == 151.2093,
+        "{v}"
+    );
+    assert!(places("&fit=1", ANN).await.1["bounds"].is_object());
+    let (_, v) = ta.call("GET", "/photos/places?library=1&fit=1", &ANN, None).await;
+    assert!(v.get("bounds").is_none(), "no pictures with a place: {v}");
+    // Pictures of a group, for the list under the map.
+    let (_, v) = ta.call("GET", "/photos?library=2&bbox=48.8,2.3,48.9,2.4", &ANN, None).await;
+    assert_eq!(ids_of(&v), [2002, 2001]);
+    // Nobody sees a picture they can't open on the map, and the box has to be one.
+    ta.hide(3, &[2001]);
+    assert_eq!(places("&zoom=0", BOB).await.1["clusters"][0]["count"], 1);
+    for bad in ["&zoom=x", "&bbox=100,0,200,10", "&bbox=a,b,c,d", "&bbox=10,0,5,10"] {
+        assert_eq!(places(bad, ANN).await.0, 400, "{bad}");
+    }
+    let b = BBox::parse("1,2,3,4").unwrap();
+    assert_eq!((b.south, b.east), (1.0, 4.0));
+}
+
+/// PHO-027: an administrator scans a library from the page; the page can tell when it is done.
+#[tokio::test]
+async fn scan_from_the_page() {
+    let ta = TestApp::new();
+    assert_eq!(ta.call("GET", "/libraries/1/scan", &ANN, None).await, (200, json!({"scanning": false})));
+    assert_eq!(ta.call("POST", "/libraries/1/scan", &ANN, None).await.0, 403, "only an administrator");
+    assert!(ta.server.rescans.lock().unwrap().is_empty());
+    assert_eq!(ta.call("POST", "/libraries/1/scan", &ADMIN, None).await, (202, json!({"scanning": true})));
+    assert_eq!(*ta.server.rescans.lock().unwrap(), [1]);
+    assert_eq!(ta.call("GET", "/libraries/1/scan", &ANN, None).await.1, json!({"scanning": true}));
+    assert_eq!(ta.call("GET", "/libraries/2/scan", &ANN, None).await.1, json!({"scanning": false}));
+    // The server says it finished.
+    ta.scans.finished(1);
+    assert_eq!(ta.call("GET", "/libraries/1/scan", &ANN, None).await.1, json!({"scanning": false}));
+    for (m, id) in [("POST", "9"), ("POST", "77"), ("GET", "x"), ("POST", "0")] {
+        assert_eq!(ta.call(m, &format!("/libraries/{id}/scan"), &ADMIN, None).await.0, 404, "{m} {id}");
+    }
+    assert_eq!(ta.call("POST", "/libraries/1/scan", &NOBODY, None).await.0, 401);
+}
+
+/// PHO-035: each person's choice of the outline over the online map is theirs, and comes with the map.
+#[tokio::test]
+async fn map_outline_choice() {
+    let ta = TestApp::new();
+    let (code, v) = ta.call("PUT", "/map/outline", &ANN, Some(json!({"outline": true}))).await;
+    assert_eq!((code, v), (200, json!({"outline": true})));
+    assert_eq!(ta.server.mine.lock().unwrap()[&2][OUTLINE], true);
+    assert_eq!(ta.call("GET", "/map", &ANN, None).await.1["outline"], true);
+    assert_eq!(ta.call("GET", "/map", &BOB, None).await.1["outline"], false, "not Bob's");
+    ta.call("PUT", "/map/outline", &ANN, Some(json!({"outline": false}))).await;
+    assert_eq!(ta.call("GET", "/map", &ANN, None).await.1["outline"], false);
+    assert_eq!(ta.call("PUT", "/map/outline", &ANN, Some(json!({"outline": 3}))).await.0, 400);
+    assert_eq!(ta.call("PUT", "/map/outline", &NOBODY, Some(json!({"outline": true}))).await.0, 401);
+}
+
+/// PHO-008, PHO-009: the online map can only be one of the providers the map view may load pictures
+/// from, which are the origins `witty.json` lists for it; the setting says so too.
+#[test]
+fn tile_hosts_are_the_views_images() {
+    let m: Value = serde_json::from_str(include_str!("../../../witty.json")).unwrap();
+    let listed: Vec<&str> = m["views"]["map"]["images"].as_array().unwrap().iter().map(|h| h.as_str().unwrap()).collect();
+    assert_eq!(listed, TILE_ORIGINS);
+    assert!(listed.len() <= 8 && listed.iter().all(|h| h.starts_with("https://") && !h[8..].contains(['/', '*'])));
+    let settings: Value = serde_json::from_str(include_str!("../../../settings.json")).unwrap();
+    let tiles = &settings["properties"]["mapTiles"];
+    let pattern = tiles["allOf"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|p| p["pattern"].as_str())
+        .find(|p| p.contains("openstreetmap"))
+        .expect("the setting names the providers");
+    for o in TILE_ORIGINS {
+        let name = o.split('.').nth_back(1).unwrap();
+        assert!(pattern.contains(name), "the setting's pattern doesn't name {o}");
+    }
+    assert!(tiles["description"].as_str().unwrap().contains("openstreetmap"), "the setting tells the admin which providers");
+    assert_eq!(settings["properties"]["mapOutline"]["x-witty-scope"], "person", "the outline choice is each person's own");
 }
 
 // ---- What a scan asks

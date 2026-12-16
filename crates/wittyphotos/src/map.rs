@@ -18,7 +18,33 @@ pub mod key {
     pub const ATTRIBUTION: &str = "mapAttribution";
 }
 
-/// Empty (no online map), or an https address of map squares.
+/// The map providers' origins the map view may load squares from: `views.map.images` in
+/// `witty.json`, which a test keeps equal to this list. A page of a view can't load a picture from
+/// anywhere else, so an address of any other host can't be an online map.
+pub const TILE_ORIGINS: &[&str] = &[
+    "https://tile.openstreetmap.org",
+    "https://a.basemaps.cartocdn.com",
+    "https://b.basemaps.cartocdn.com",
+    "https://c.basemaps.cartocdn.com",
+    "https://tiles.stadiamaps.com",
+    "https://tile.thunderforest.com",
+    "https://server.arcgisonline.com",
+];
+
+/// Whether the address of map squares is on one of the listed origins. `{s}` in the host stands
+/// for a, b or c, as providers that share the work between servers write it.
+fn listed(v: &str) -> bool {
+    let Some(rest) = v.strip_prefix("https://") else { return false };
+    let host = rest.split(['/', '?', '#']).next().unwrap_or_default();
+    if host.contains('{') && !host.starts_with("{s}.") || host.matches('{').count() > 1 {
+        return false;
+    }
+    let hosts: Vec<String> =
+        if host.starts_with("{s}.") { ["a", "b", "c"].map(|s| host.replacen("{s}", s, 1)).to_vec() } else { vec![host.to_owned()] };
+    hosts.iter().all(|h| TILE_ORIGINS.iter().any(|o| o.strip_prefix("https://") == Some(h.as_str())))
+}
+
+/// Empty (no online map), or an https address of map squares on one of the listed providers.
 pub fn valid_map_tiles(v: &str) -> bool {
     if v.is_empty() {
         return true;
@@ -29,6 +55,7 @@ pub fn valid_map_tiles(v: &str) -> bool {
         && v.contains("{y}")
         && v.len() < 400
         && !v.contains(['"', '\'', '<', '>', ' '])
+        && listed(v)
 }
 
 /// One line of plain text, up to 200 characters.

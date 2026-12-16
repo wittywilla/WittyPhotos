@@ -1,33 +1,23 @@
 {
   "name": "@wittywilla/wittyphotos",
-  "version": "0.7.0-alpha",
-  "description": "The browser half of WittyPhotos: the gallery, albums, the map and the picture viewer in WittyMediaServer's web app.",
+  "version": "0.8.0-alpha",
+  "description": "The pages of WittyPhotos: the timeline with the picture viewer and albums, and the photo map, as views of module API 7.",
   "license": "AGPL-3.0-or-later",
   "author": "WittyWilla (https://github.com/wittywilla)",
   "type": "module",
-  "main": "./web/index.ts",
-  "exports": {
-    ".": "./web/index.ts"
-  },
   "scripts": {
-    "build:bundle": "node ${WITTYMODULE:-../WittyModule}/kit/web/build-bundle.mjs .",
-    "test": "node --experimental-strip-types --test scripts/test-web.mjs web/app/mapMath.test.mjs web/app/photoUrls.test.mjs"
+    "build": "node scripts/build.mjs",
+    "pretest": "npm run build",
+    "test": "node --experimental-strip-types --test scripts/test-web.mjs web/app/mapMath.test.mjs web/app/photoUrls.test.mjs web/app/format.test.mjs",
+    "browser": "node scripts/browser.mjs"
   },
-  "files": [
-    "web",
-    "LICENSE",
-    "NOTICE"
-  ],
   "repository": "github:wittywilla/WittyPhotos",
-  "peerDependencies": {
-    "react": ">=18",
-    "react-dom": ">=18"
-  },
   "devDependencies": {
-    "esbuild": "^0.28.2",
+    "esbuild": "^0.28.2"
+  },
+  "private": true,
+  "dependencies": {
     "react": "^19.0.0",
-    "react-dom": "^19.0.0",
-    "vite": "^8.3.5",
-    "react-router-dom": "^7.18.6"
+    "react-dom": "^19.0.0"
   }
 }

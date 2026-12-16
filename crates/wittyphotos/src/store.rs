@@ -48,7 +48,8 @@ impl From<rusqlite::Error> for Error {
 /// The schema, in order; each runs once. The first is albums: one belongs to the account that made
 /// it; a shared one is also seen by every account that can open its library, which still sees only
 /// the pictures it may.
-const MIGRATIONS: &[&str] = &["CREATE TABLE IF NOT EXISTS albums (
+const MIGRATIONS: &[&str] = &[
+    "CREATE TABLE IF NOT EXISTS albums (
 	   id INTEGER PRIMARY KEY,
 	   library_id INTEGER NOT NULL,
 	   owner_id INTEGER NOT NULL,
@@ -65,7 +66,16 @@ const MIGRATIONS: &[&str] = &["CREATE TABLE IF NOT EXISTS albums (
 	   item_id INTEGER NOT NULL,
 	   added_at INTEGER NOT NULL,
 	   PRIMARY KEY(album_id, item_id));
-	 CREATE INDEX IF NOT EXISTS album_items_item ON album_items(item_id);"];
+	 CREATE INDEX IF NOT EXISTS album_items_item ON album_items(item_id);",
+    // Favourites: the pictures a person keeps under the heart, one list for each account.
+    "CREATE TABLE IF NOT EXISTS favorites (
+	   user_id INTEGER NOT NULL,
+	   item_id INTEGER NOT NULL,
+	   library_id INTEGER NOT NULL,
+	   added_at INTEGER NOT NULL,
+	   PRIMARY KEY(user_id, item_id));
+	 CREATE INDEX IF NOT EXISTS favorites_lib ON favorites(library_id, user_id);",
+];
 
 /// One album's row.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -261,22 +271,45 @@ impl Db {
         Ok(q.query_map(params_from_iter(args), |r| r.get(0))?.collect::<Result<_, _>>()?)
     }
 
-    /// Removes the albums an account made.
+    /// The pictures an account keeps as favourites in a library.
+    pub fn favorites(&self, user: i64, library: i64) -> Result<HashSet<i64>, Error> {
+        let c = self.c();
+        let mut q = c.prepare("SELECT item_id FROM favorites WHERE user_id = ? AND library_id = ?")?;
+        Ok(q.query_map(params![user, library], |r| r.get(0))?.collect::<Result<_, _>>()?)
+    }
+
+    /// Keeps a picture as a favourite of an account, or lets it go.
+    pub fn set_favorite(&self, user: i64, item: i64, library: i64, on: bool) -> Result<(), Error> {
+        if on {
+            let now = (self.now)();
+            self.c().execute(
+                "INSERT OR IGNORE INTO favorites(user_id, item_id, library_id, added_at) VALUES(?, ?, ?, ?)",
+                params![user, item, library, now],
+            )?;
+        } else {
+            self.c().execute("DELETE FROM favorites WHERE user_id = ? AND item_id = ?", params![user, item])?;
+        }
+        Ok(())
+    }
+
+    /// Removes the albums an account made, and its favourites.
     pub fn forget_user(&self, user: i64) -> Result<(), Error> {
         self.c().execute("DELETE FROM albums WHERE owner_id = ?", [user])?;
+        self.c().execute("DELETE FROM favorites WHERE user_id = ?", [user])?;
         Ok(())
     }
 
-    /// Removes the albums of a library that went.
+    /// Removes the albums and favourites of a library that went.
     pub fn forget_library(&self, library: i64) -> Result<(), Error> {
         self.c().execute("DELETE FROM albums WHERE library_id = ?", [library])?;
+        self.c().execute("DELETE FROM favorites WHERE library_id = ?", [library])?;
         Ok(())
     }
 
-    /// The libraries that have albums.
+    /// The libraries that have albums or favourites.
     pub fn libraries(&self) -> Result<Vec<i64>, Error> {
         let c = self.c();
-        let mut q = c.prepare("SELECT DISTINCT library_id FROM albums")?;
+        let mut q = c.prepare("SELECT library_id FROM albums UNION SELECT library_id FROM favorites")?;
         Ok(q.query_map([], |r| r.get(0))?.collect::<Result<_, _>>()?)
     }
 

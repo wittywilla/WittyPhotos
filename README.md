@@ -28,12 +28,12 @@ It's a module of [WittyMediaServer](https://github.com/wittywilla/WittyMediaServ
 
 - **Reads EXIF** from JPEG, TIFF, camera RAW, HEIC, AVIF, PNG and WebP files.
 - **Reads picture sizes** from JPEG, PNG, GIF, WebP and BMP.
-- **Pulls the largest JPEG preview out of a camera RAW file.** `module.json` lists the RAW extensions it takes.
+- **Pulls the largest JPEG preview out of a camera RAW file.** `witty.json` lists the RAW extensions it takes.
 - **Treats every file as untrusted.** Only a bounded part of each file is read, every offset is checked, and a malformed file gives an error or empty fields.
 
 - **Keeps albums** in a database of its own: named sets of pictures in a photo library, private or shared with everyone who can open the library, each person seeing only the pictures they may.
 - **Sets up the photo map:** whether it uses an online map, and which (Settings, Photos). Without one, nothing leaves the server.
-- **Draws the photo screens:** the timeline, albums, favourites, folders, the map and the viewer in the web and desktop apps (its web part), and pages every app draws, televisions included (`sdui.json`).
+- **Draws the photo screens** as two web views (module API 7): the timeline with albums, favourites, folders and the picture viewer, and the photo map. Apps that cannot draw web views, televisions included, get pages from `screens.json`.
 
 The server keeps scanning photo libraries and what EXIF says about each picture, the pictures themselves, uploads and share links.
 
@@ -71,19 +71,18 @@ The last two check the manifest, the routes and the settings, and then run the m
 
 ```bash
 npm ci
-npm test
-npm run build:bundle
+npm test        # builds both views first, then checks them and the maths
+npm run build   # web/dist/timeline and web/dist/map, which witty.json's views name
+npm run browser -- path/to/witty   # drives the views in a headless Chrome (needs Chrome)
 ```
 
-That builds with WittyModule's web builder (`kit/web/build-bundle.mjs`, from a WittyModule checkout beside this one, or `WITTYMODULE=<checkout>`).
+The views are built with esbuild (`scripts/build.mjs`) under a view's content rules: no inline script or style, nothing from outside.
 
 `crates/witty-photo-meta` reads EXIF, picture sizes and the JPEG inside a camera RAW file, and can be used on its own. Its parsers are tested with damaged and hostile input (`cargo test -p witty-photo-meta`). What became what in the move from Go is in [docs/RUST-PORT.md](docs/RUST-PORT.md).
 
-## In every app: its server-driven UI
+## In every app: its screens
 
-It carries its own `sdui.json` (the web part's file; the Go code that wrote it is gone, so it is edited by hand now): the page of every photo library (the timeline, with albums, favourites, folders, the map and people where the app has them; its albums and every photo elsewhere), the Photos page, a page of a library's albums and one of an album's pictures, the map's settings, and a row for the page editor's gallery.
-
-The file is described in WittyMediaServer's [docs/SDUI-MODULES.md](https://github.com/wittywilla/WittyMediaServer/blob/v0.9.0-alpha/docs/SDUI-MODULES.md).
+`screens.json` is the module's screens file (checked with `witty screens check --strict`): the page of every photo library, which takes over a photo library with the timeline view where the app can draw web views and with its albums and every photo elsewhere; the Photos page; a library's albums; an album's pictures; the map page; the Photos entry of the navigation; and a row for the page editor's gallery. The map's settings are in `settings.json`.
 
 **Working on a Mac?** Start with WittyMediaServer's [MAC-START-HERE.md](https://github.com/wittywilla/WittyMediaServer/blob/v0.9.0-alpha/MAC-START-HERE.md): what to install, what to clone, and every Mac task in order: this module's is item 7.1 (wittywilla/WittyMediaServer#571).
 
@@ -99,14 +98,14 @@ WittyPhotos is part of the WittyMediaServer project: [server repository](https:/
 
 A version tag builds a program for every platform, signs the checksum list, and publishes a release that servers can install.
 
-Versions move in small steps as work lands. The Go release tool's `bump` raises it
+Versions move in small steps as work lands. `witty bump` raises it
 everywhere it is written (add `-part minor` for a bigger step). A bump isn't a release: nothing is
 tagged or published until you tag it. CI fails when code changed since the last tag and the version
 didn't, because tags never move.
 
 To release:
 
-1. Check that `version` in `module.json` is the one to publish, with the bump committed.
+1. Check that `version` in `witty.json` is the one to publish, with the bump committed (`witty bump`).
 2. Tag that commit and push the tag: `git tag vX.Y.Z`, then `git push origin vX.Y.Z`. A tag with a
    suffix, such as `v1.2.0-beta`, is published as a prerelease.
 3. Watch the *Actions* tab. The signing step uses the `WMS_SIGNING_KEY` secret of the `release` environment, and nothing is published without it.

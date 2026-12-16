@@ -4,9 +4,9 @@ WittyPhotos was a Go program (module API 6). It is now a Rust module on module A
 
 Two crates: `crates/witty-photo-meta` (EXIF, picture sizes and RAW previews from bytes, no dependencies, no decoding) and `crates/wittyphotos` (the module: albums, the map, the two SDUI sources, scan describe and identify).
 
-## Files kept
+## Files
 
-`module.json` and `integration.json` stay because the web part needs them: `kit/web/build-bundle.mjs` reads `module.json`, `scripts/test-web.mjs` reads `integration.json` and `sdui.json`, and `release.yml`/`tag.yml` read the version from `module.json`. `sdui.json`, `web/`, `ui/sdui` data and the TypeScript are untouched (the Go `ui/ui.go` that wrote `sdui.json` was deleted with every other `.go` file, so the JSON is now the source). The release workflows still use the Go release tool and are not changed.
+`witty.json` is the only manifest and holds the version (`package.json`, `Cargo.toml` and the changelog follow it through `witty bump`). `module.json`, `integration.json`, `sdui.json`, `kit/web` and `web/app/register.tsx` are gone. The pages are two module API 7 web views (`views.timeline`, `views.map` in `witty.json`) built by `npm run build` into `web/dist/<view>/` (esbuild, `scripts/build.mjs`); the apps that cannot draw web views and the library takeover come from `screens.json`, checked by `witty screens check --strict`. A view holds no token: it asks the module's own routes through the view bridge (`web/witty.js`, a copy of the SDK's `sdk/ts/bridge.js`) and takes picture addresses from `witty.image`.
 
 ## Names: Go to Rust
 
@@ -27,9 +27,11 @@ Two crates: `crates/witty-photo-meta` (EXIF, picture sizes and RAW previews from
 | `store/store.go` | `store.rs` `Db` (rusqlite, same tables, columns and `wittyphotos.db`) |
 | `module.go` `ManifestJSON` | `witty.json` |
 | `cmd/wittyphotos-module/main.go` | `main.rs` |
-| `ui/ui.go` | `sdui.json` (static) |
+| `ui/ui.go` | `screens.json` (static; the Go kit's golden check has no Rust equivalent, `witty screens check` and `scripts/test-web.mjs` take its place) |
+| `web/app/PhotosLibrary.tsx`, `PhotoViewer.tsx`, `register.tsx`, `paths.ts` | `web/app/Library.tsx`, `Albums.tsx`, `Viewer.tsx`, `Pic.tsx`, `Shell.tsx`, `timeline.tsx`, `map.tsx`, `api.ts`, `bridge.ts` |
+| the server's `/api/photos/...` routes the old pages called (list, months, folders, map, favourites, detail) | `pages.rs` and `photos.rs`, routes `listLibraries`, `listMonths`, `listPhotos`, `listFolders`, `listPlaces`, `getPhoto`, `setFavorite`, `getScan`, `startScan`, `getMap`, `setMapOutline`, `getMe` (`routes.rs`, `api.json`) |
 
-## Tests: Go to Rust (28 Go, 40 Rust)
+## Tests: Go to Rust (28 Go; 48 Rust in two crates, 21 in `npm test`)
 
 | Go test | Rust test |
 |---|---|
@@ -56,13 +58,13 @@ Two crates: `crates/witty-photo-meta` (EXIF, picture sizes and RAW previews from
 | `TestEventsForget` | `tests::events_forget` |
 | `TestUninstall` | `tests::uninstall` |
 | `TestSources` | `tests::sources` |
-| `TestIntegrationRoutes` | `tests::integration_routes` |
+| `TestIntegrationRoutes` | `tests::integration_routes` (now api.json against `ROUTES`) |
 | `TestStore` | `store::tests::store` |
-| `TestSDUIFile` | `tests::sdui_file` (checks the file's sources and settings against the module and `settings.json`; the Go kit's golden check has no Rust equivalent) |
-| `TestServerReadsIt` | `tests::server_reads_it` (pages and the timeline view; the Go validator has no Rust equivalent) |
-| `TestIntegrationFile` | `tests::integration_file` (shape only; the Go parser has no Rust equivalent) |
+| `TestSDUIFile` | `scripts/test-web.mjs` "screens.json takes the views by name" and `witty screens check --strict` |
+| `TestServerReadsIt` | `scripts/test-web.mjs` (views and pages) and `scripts/browser.mjs` (the pages in a browser) |
+| `TestIntegrationFile` | none: there is no `integration.json`; `witty check --strict` reads `witty.json` |
 
-New tests with no Go twin: `store::tests::a_database_made_by_the_go_version_opens`, `scan::tests::stems`, `tests::identify_claims_raw_files`, `tests::describe_gives_what_the_server_keeps`, `tests::bodies_over_the_limit_are_refused`, `tests::who_is_asking`, `tests::manifest_matches_the_program`, `tests::problems_carry_the_old_words`, `witty-photo-meta` `tests::header_checks_hold`.
+New tests with no Go twin: `store::tests::a_database_made_by_the_go_version_opens`, `scan::tests::stems`, `tests::identify_claims_raw_files`, `tests::describe_gives_what_the_server_keeps`, `tests::bodies_over_the_limit_are_refused`, `tests::who_is_asking`, `tests::manifest_matches_the_program`, `tests::clocks_and_months`, `tests::entries_read_what_the_server_says`, `tests::timeline_months_and_pages`, `tests::me`, `tests::libraries_search_and_folders`, `tests::favourites`, `tests::photo_details`, `tests::map_groups`, `tests::scan_from_the_page`, `tests::map_outline_choice`, `tests::tile_hosts_are_the_views_images`; for the pages `scripts/test-web.mjs`, `web/app/format.test.mjs`, `web/app/photoUrls.test.mjs`, `web/app/mapMath.test.mjs` and `scripts/browser.mjs`; `tests::problems_carry_the_old_words`, `witty-photo-meta` `tests::header_checks_hold`.
 
 Routes are exercised through the same functions the router calls (`routes::do_*`), over an in-memory stand-in for the Host API. `witty test` additionally runs the real process and checks every route against `api.json`.
 
@@ -79,11 +81,37 @@ Routes are exercised through the same functions the router calls (`routes::do_*`
 | PHO-005 | full | `items_visible_only`, `owner_or_admin_changes` |
 | PHO-006 | full | `items_visible_only`, `bodies_over_the_limit_are_refused` |
 | PHO-007 | full | `items_visible_only` |
-| PHO-008 | full | `map`, `integration_routes` |
-| PHO-009 | full for the checks; partly for `settings.json`, which `witty check --strict` accepts but no Rust test applies the schema | `map`, `valid_map_tiles_and_credit`, `sdui_file` |
-| PHO-010 | partly: the page is the static `sdui.json`, its keys are checked against `settings.json`, the rendering is not | `sdui_file` |
+| PHO-008 | full, with a change: the tile host must be one of the seven the map view lists in `views.map.images` (the view's content rules allow no other) | `map`, `tile_hosts_are_the_views_images`, `integration_routes` |
+| PHO-009 | full for the checks; partly for `settings.json`, which `witty check --strict` accepts but no Rust test applies the schema (its pattern lists the same hosts as `TILE_ORIGINS`, which `tile_hosts_are_the_views_images` compares) | `map`, `valid_map_tiles_and_credit`, `tile_hosts_are_the_views_images` |
+| PHO-010 | partly: the map's settings are in `settings.json` (the server's three, and the person's `mapOutline` with `x-witty-scope: person`); no test applies the schema or draws the form | `map_outline_choice`, `scripts/test-web.mjs` |
 | PHO-011 | full | `sources` |
 | PHO-012 | full | `sources` |
+| PHO-013 | partly: the `recentlyAdded` source is the app's, used as the fallback grid of each view and by the preset; `witty screens check` proves the file, no test draws it | `scripts/test-web.mjs` (screens), `witty screens check --strict` |
+| PHO-014 | partly: the five pages are in `screens.json` (`wittyphotos-library` with `match.libraryKind: photos`, `wittyphotos`, `wittyphotos-albums`, `wittyphotos-album`, and the new `wittyphotos-map`); the "Photo map of ..." rows of the old Photos page are not there (a repeated section needs a source) | `scripts/test-web.mjs` (screens), `witty screens check --strict` |
+| PHO-015 | full for the declaration and the page; partly for the pictures: the views run in a browser against a made-up host | `scripts/test-web.mjs` (views), `scripts/browser.mjs` |
+| PHO-016 | full | `scripts/test-web.mjs` (screens) |
+| PHO-017 | full | `scripts/test-web.mjs` (screens) |
+| PHO-018 | partly: tabs Timeline, Albums, Favorites, Folders, People & places open and answer; Map goes to the map page (`witty.navigate`, the page's form unconfirmed against a real app); the tab is not kept in an address (a view has none) | `scripts/browser.mjs` |
+| PHO-019 | full for the data and the wording; the grid is checked in a browser | `clocks_and_months`, `timeline_months_and_pages`, `format.test.mjs`, `scripts/browser.mjs` |
+| PHO-020 | full for the search; the box is not driven in a browser | `libraries_search_and_folders` |
+| PHO-021 | full for the data; the heart is not driven in a browser | `favourites`, `scripts/browser.mjs` (the favourites tab) |
+| PHO-022 | partly: the album routes are proven (PHO-001 to 007); the cover grid and the Albums tab show in a browser; Share is not built | `albums_made_and_seen`, `owner_or_admin_changes`, `scripts/browser.mjs` |
+| PHO-023 | partly: the limits are the server's (name 200, description 4000, shared); the form itself is not driven in a browser | `names_and_limits` |
+| PHO-024 | partly: adding and removing pictures is proven; the selection bar and the dialog are not driven in a browser | `items_visible_only`, `owner_or_admin_changes` |
+| PHO-025 | full for the data; shown in a browser | `libraries_search_and_folders`, `scripts/browser.mjs` |
+| PHO-026 | full: marked Planned, looks at no picture | `scripts/browser.mjs` |
+| PHO-027 | partly: Scan (administrators only) starts a rescan and says Scanning... until the scan finishes; the counts "done/found" are not available | `scan_from_the_page` |
+| PHO-028 | partly: next, Escape and the details open in a browser; zoom, pan, swipe, wheel and the rest of the keys are not driven | `scripts/browser.mjs` |
+| PHO-029 | none: built (2, 3, 5, 8, 15 s, 5 by default), not tested | none |
+| PHO-030 | not built: the Host API says nothing of a picture's motion video | none |
+| PHO-031 | full for the data, with a change: a favourite is the module's own, not a server reaction; the old reactions are not imported | `favourites` |
+| PHO-032 | partly: add to album is built; Share and Show on another device are replaced by "Open in the app" (`witty.navigate` to the item) | none |
+| PHO-033 | full for the details; Save original is not built (a view cannot download) | `photo_details`, `scripts/browser.mjs` |
+| PHO-034 | full for the maths and the grouping; shown in a browser | `map_groups`, `mapMath.test.mjs`, `scripts/browser.mjs` |
+| PHO-035 | full for the choice (now a person's setting) and the hosts; the broken-tiles notice is built and not tested; the browser check draws the outline only | `map_outline_choice`, `tile_hosts_are_the_views_images`, `mapMath.test.mjs`, `scripts/browser.mjs` |
+| PHO-036 | full | `photoUrls.test.mjs` |
+| PHO-037 | full | `scripts/test-web.mjs` (views), `scripts/browser.mjs` |
+| PHO-038 | full for the file; the takeover itself is the app's | `scripts/test-web.mjs` (screens), `witty screens check --strict` |
 | PHO-039 | full | `parse_exif`, `containers`, `describe_gives_what_the_server_keeps` |
 | PHO-040 | full | `dimensions` |
 | PHO-041 | full | `raw_preview`, `exif_and_preview_keep_their_errors` |
@@ -92,10 +120,10 @@ Routes are exercised through the same functions the router calls (`routes::do_*`
 | PHO-044 | full | `store::tests::store`, `a_database_made_by_the_go_version_opens` |
 | PHO-045 | full | `albums_made_and_seen`, `items_visible_only`, `owner_or_admin_changes` |
 | PHO-046 | full | `kids_and_guests_only_look`, `albums_made_and_seen` (limited account), `who_is_asking` |
-| PHO-047 | partly: `user.deleted` full; `library.removed` does not exist in the Host API, so a scan's end drops the albums of libraries the server no longer has | `events_forget` |
+| PHO-047 | partly: `user.deleted` full; the module still drops the albums of libraries the server no longer has at a scan's end (the Host API now has `library.removed`, not yet used) | `events_forget` |
 | PHO-048 | full | `uninstall` |
 | PHO-049 | partly: `witty test` starts the real process and checks it; no Rust test starts it | `witty test` (not a cargo test) |
-| PHO-050 | full for the routes; the Go validator for `integration.json` is not ported | `integration_routes`, `integration_file` |
+| PHO-050 | full for the routes (`api.json` against `ROUTES`, and `witty test` against the process) | `integration_routes` |
 | PHO-051 | full | `manifest_matches_the_program`, `witty check --strict` |
 | PHO-052 | partly: builds are checked on the host system only (Windows and Linux cross builds of the module need a C cross compiler; `witty-photo-meta` is checked for both) | none |
 | PHO-053 | full | `malformed`, `tags_claiming_huge_values_cost_little`, `raf_pointing_at_itself`, `fuzz_parse`, `header_checks_hold` |
@@ -104,11 +132,15 @@ Routes are exercised through the same functions the router calls (`routes::do_*`
 
 What the Host API could not answer, and what was done instead.
 
-- **No `ids` filter on `listItems`.** The Go handler asked about a set of pictures at once. The module asks `getItem` for each (16 at a time, at most 2000 per request). Slower for big batches; the answer is the same.
-- **Ids are strings.** Library and item ids are numbers in the stored albums and strings on the Host API. The module reads decimal strings and ignores any id that is not a number.
-- **No `library.removed` event.** `witty check` refuses it. The module listens to `library.scan.finished` and drops the albums of libraries the server no longer has.
+- **Pictures are checked by `ids`.** The Host API now filters `listItems` by `ids` (at most 500); the module uses it. Its `library.removed` event is not used yet: the module still drops a gone library's albums at the next scan.
+- **Ids are strings.** Library and item ids are numbers in the stored albums and strings on the Host API. The module reads decimal strings and ignores any id that is not a number. WittyStudio's made-up host uses names such as `item-5`, so the module cannot run in it: `scripts/browser.mjs` is its own host.
+- **A view reaches only the module's routes.** It holds no token and cannot call the server's photo API, so the module reads each library through the Host API (page by page, at most 200000 pictures a library, kept 30 s per person) and serves the months, pages, folders, places and details itself.
+- **A view cannot load pictures itself.** Addresses come from `witty.image` (at most 10 minutes; the page asks again once on a failure). RAW thumbnails therefore depend on the server's own picture pipeline, not on `/preview`.
+- **Not in the pages yet:** upload from the page, the share dialog, Live (motion) pictures, showing a picture on another device, Save original, steering the viewer remotely, the server's reactions (favourites start empty), and a scan's done/found counts. A video plays in the app's player (`witty.play`).
+- **A library's top folder** is read as the part of the first file's name before the last `/`.
+- **The map's pins** group in a grid in Mercator space (at most 300 groups) and the fit to all pictures does not know the antimeridian.
 - **Profile and limits.** The kind of profile (`adult`, `kids`, `guest`) is read from the person's `profile`; "limited" is any limit on the person. If the host sends other names, `can_post` needs the new names.
 - **Account names** need the `users.read` permission (asked, with a reason).
-- **Per-person settings and the old map query** (`zoom`, `bbox`) are not in this module: the map's own query is the server's.
+- **Per-person settings.** The map's outline choice is the person's `mapOutline` setting (it was kept per device).
 - **RAW previews** go through `media.read` with range reads, not a local path; the module holds at most the preview's start in memory and streams the rest.
 - **Cross builds for Windows and Linux** of the module need a C compiler for those systems (SQLite is built in). Only `witty-photo-meta` could be checked for both here.

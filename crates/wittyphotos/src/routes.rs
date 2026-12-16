@@ -9,6 +9,8 @@ use crate::albums::{Albums, MAX_ALBUM_BODY, MAX_ALBUMS_PER_ACCOUNT, MAX_ITEMS_BO
 use crate::host::{CxHost, Hosting};
 use crate::map::online_map;
 use crate::model::{Fail, Who};
+use crate::pages::{Ask, Pages, Scans};
+use crate::photos::Recent;
 use crate::scan::{self, CxFiles};
 use crate::state::State;
 use bytes::Bytes;
@@ -31,6 +33,17 @@ pub const ROUTES: &[(&str, &str, &str)] = &[
     ("POST", "/albums/{id}/items", "addAlbumItems"),
     ("DELETE", "/albums/{id}/items", "removeAlbumItems"),
     ("GET", "/map", "getMap"),
+    ("PUT", "/map/outline", "setMapOutline"),
+    ("GET", "/me", "getMe"),
+    ("GET", "/libraries", "listLibraries"),
+    ("GET", "/libraries/{id}/scan", "getScan"),
+    ("POST", "/libraries/{id}/scan", "startScan"),
+    ("GET", "/photos", "listPhotos"),
+    ("GET", "/photos/months", "listMonths"),
+    ("GET", "/photos/folders", "listFolders"),
+    ("GET", "/photos/places", "listPlaces"),
+    ("GET", "/photos/{id}", "getPhoto"),
+    ("PUT", "/photos/{id}/favorite", "setFavorite"),
     ("GET", "/exif", "readExif"),
     ("GET", "/preview", "getRawPreview"),
 ];
@@ -39,6 +52,17 @@ pub const ROUTES: &[(&str, &str, &str)] = &[
 pub struct App {
     /// The data folder and its database.
     pub state: State,
+    /// What was read of libraries lately.
+    pub recent: Recent,
+    /// The scans the pages started.
+    pub scans: Scans,
+}
+
+impl App {
+    /// An app over the module's data folder.
+    pub fn new(state: State) -> Self {
+        Self { state, recent: Recent::default(), scans: Scans::default() }
+    }
 }
 
 /// Who is asking, from what the host said with the call.
@@ -114,9 +138,70 @@ pub fn do_remove<H: Hosting>(a: &Albums<'_, H>, id: &str, body: &[u8]) -> Done {
     Ok((200, json!({"ok": true})))
 }
 
-/// GET /map: `{tiles, attribution}`, both empty while there's no online map.
+/// GET /map: `{tiles, attribution, outline}`; the first two are empty while there's no online map,
+/// and `outline` is this person's choice of the outline over it.
 pub async fn do_map<H: Hosting>(host: &H) -> Done {
-    Ok((200, json!(online_map(&host.settings().await?))))
+    let mut m = json!(online_map(&host.settings().await?));
+    let mine = host.my_settings().await.unwrap_or_default();
+    m["outline"] = json!(mine.get(crate::pages::OUTLINE).and_then(Value::as_bool).unwrap_or(false));
+    Ok((200, m))
+}
+
+/// PUT /map/outline {outline}
+pub async fn do_outline<H: Hosting>(p: &Pages<'_, H>, body: &[u8]) -> Done {
+    limit(body, MAX_ALBUM_BODY)?;
+    Ok((200, json!({"outline": p.set_outline(body).await?})))
+}
+
+/// GET /me: who is looking, and what the pages may offer them.
+pub fn do_me(who: &Who) -> Done {
+    Ok((200, json!({"id": who.id, "name": who.name, "admin": who.admin, "canPost": who.can_post(), "canReact": who.kind != "guest"})))
+}
+
+/// GET /libraries
+pub async fn do_libraries<H: Hosting>(p: &Pages<'_, H>) -> Done {
+    Ok((200, json!(p.libraries().await?)))
+}
+
+/// GET /libraries/{id}/scan
+pub async fn do_scan_state<H: Hosting>(p: &Pages<'_, H>, id: &str) -> Done {
+    Ok((200, json!(p.scan_state(id).await?)))
+}
+
+/// POST /libraries/{id}/scan
+pub async fn do_scan<H: Hosting>(p: &Pages<'_, H>, id: &str) -> Done {
+    Ok((202, json!(p.scan(id).await?)))
+}
+
+/// GET /photos/months?library=[&favorites=1][&album=][&folder=][&search=]
+pub async fn do_months<H: Hosting>(p: &Pages<'_, H>, q: &[(String, String)]) -> Done {
+    Ok((200, json!(p.months(&Ask::from_query(q)?).await?)))
+}
+
+/// GET /photos?library=&ym=[&limit=][&cursor=] and the filters of the months
+pub async fn do_photos<H: Hosting>(p: &Pages<'_, H>, q: &[(String, String)]) -> Done {
+    Ok((200, json!(p.list(&Ask::from_query(q)?, first(q, "cursor"), first(q, "limit")).await?)))
+}
+
+/// GET /photos/folders?library=
+pub async fn do_folders<H: Hosting>(p: &Pages<'_, H>, q: &[(String, String)]) -> Done {
+    Ok((200, json!(p.folders(&Ask::from_query(q)?).await?)))
+}
+
+/// GET /photos/places?library=[&zoom=][&bbox=][&fit=1]
+pub async fn do_places<H: Hosting>(p: &Pages<'_, H>, q: &[(String, String)]) -> Done {
+    Ok((200, json!(p.places(&Ask::from_query(q)?, first(q, "zoom"), first(q, "fit") == Some("1")).await?)))
+}
+
+/// GET /photos/{id}
+pub async fn do_photo<H: Hosting>(p: &Pages<'_, H>, id: &str) -> Done {
+    Ok((200, json!(p.detail(id).await?)))
+}
+
+/// PUT /photos/{id}/favorite {on}
+pub async fn do_favorite<H: Hosting>(p: &Pages<'_, H>, id: &str, body: &[u8]) -> Done {
+    limit(body, MAX_ALBUM_BODY)?;
+    Ok((200, json!({"favorite": p.favorite(id, body).await?})))
 }
 
 fn done(d: Done) -> Result<Response, Fail> {
@@ -129,6 +214,15 @@ macro_rules! albums {
         let db = $app.state.db()?;
         let host = CxHost(&$cx);
         let $a = Albums { db: &db, host: &host, who: &who, max_albums: MAX_ALBUMS_PER_ACCOUNT };
+    };
+}
+
+macro_rules! pages {
+    ($app:ident, $cx:ident, $p:ident) => {
+        let who = who(&$cx)?;
+        let db = $app.state.db()?;
+        let host = CxHost(&$cx);
+        let $p = Pages { db: &db, host: &host, who: &who, recent: &$app.recent, scans: &$app.scans };
     };
 }
 
@@ -175,6 +269,60 @@ async fn get_map(cx: Cx) -> Result<Response, Fail> {
     done(do_map(&CxHost(&cx)).await)
 }
 
+async fn set_map_outline(witty::web::State(app): AppState, cx: Cx, body: Bytes) -> Result<Response, Fail> {
+    pages!(app, cx, p);
+    done(do_outline(&p, &body).await)
+}
+
+async fn get_me(cx: Cx) -> Result<Response, Fail> {
+    done(do_me(&who(&cx)?))
+}
+
+async fn list_libraries(witty::web::State(app): AppState, cx: Cx) -> Result<Response, Fail> {
+    pages!(app, cx, p);
+    done(do_libraries(&p).await)
+}
+
+async fn get_scan(witty::web::State(app): AppState, cx: Cx, Path(id): Path<String>) -> Result<Response, Fail> {
+    pages!(app, cx, p);
+    done(do_scan_state(&p, &id).await)
+}
+
+async fn start_scan(witty::web::State(app): AppState, cx: Cx, Path(id): Path<String>) -> Result<Response, Fail> {
+    pages!(app, cx, p);
+    done(do_scan(&p, &id).await)
+}
+
+async fn list_months(witty::web::State(app): AppState, cx: Cx, Query(q): Params) -> Result<Response, Fail> {
+    pages!(app, cx, p);
+    done(do_months(&p, &q).await)
+}
+
+async fn list_photos(witty::web::State(app): AppState, cx: Cx, Query(q): Params) -> Result<Response, Fail> {
+    pages!(app, cx, p);
+    done(do_photos(&p, &q).await)
+}
+
+async fn list_folders(witty::web::State(app): AppState, cx: Cx, Query(q): Params) -> Result<Response, Fail> {
+    pages!(app, cx, p);
+    done(do_folders(&p, &q).await)
+}
+
+async fn list_places(witty::web::State(app): AppState, cx: Cx, Query(q): Params) -> Result<Response, Fail> {
+    pages!(app, cx, p);
+    done(do_places(&p, &q).await)
+}
+
+async fn get_photo(witty::web::State(app): AppState, cx: Cx, Path(id): Path<String>) -> Result<Response, Fail> {
+    pages!(app, cx, p);
+    done(do_photo(&p, &id).await)
+}
+
+async fn set_favorite(witty::web::State(app): AppState, cx: Cx, Path(id): Path<String>, body: Bytes) -> Result<Response, Fail> {
+    pages!(app, cx, p);
+    done(do_favorite(&p, &id, &body).await)
+}
+
 /// What names a file: the item, and which of its files (the first by default).
 fn file_of(q: &[(String, String)]) -> Result<(&str, i64), Fail> {
     let item = first(q, "item").filter(|i| !i.is_empty()).ok_or_else(|| Fail::new(400, "bad-call", "no item was given"))?;
@@ -213,6 +361,16 @@ pub fn router(app: Arc<App>) -> Router {
         .route("/albums/{id}", put(update_album).delete(delete_album))
         .route("/albums/{id}/items", get(list_album_items).post(add_album_items).delete(remove_album_items))
         .route("/map", get(get_map))
+        .route("/map/outline", put(set_map_outline))
+        .route("/me", get(get_me))
+        .route("/libraries", get(list_libraries))
+        .route("/libraries/{id}/scan", get(get_scan).post(start_scan))
+        .route("/photos", get(list_photos))
+        .route("/photos/months", get(list_months))
+        .route("/photos/folders", get(list_folders))
+        .route("/photos/places", get(list_places))
+        .route("/photos/{id}", get(get_photo))
+        .route("/photos/{id}/favorite", put(set_favorite))
         .route("/exif", get(read_exif))
         .route("/preview", get(get_raw_preview))
         .with_state(app)

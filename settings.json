@@ -11,14 +11,25 @@
     "mapTiles": {
       "type": "string",
       "title": "Online map address",
-      "description": "An https address of map squares with {z}, {x} and {y} in it, such as https://tile.example.org/{z}/{x}/{y}.png. Use a provider whose terms allow it.",
+      "description": "An https address of map squares with {z}, {x} and {y} in it, such as https://tile.openstreetmap.org/{z}/{x}/{y}.png. Only these providers can be used, because the map's page may load pictures from nowhere else: tile.openstreetmap.org, basemaps.cartocdn.com (with {s} for its servers a, b and c, as https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}.png), tiles.stadiamaps.com, tile.thunderforest.com and server.arcgisonline.com. Use a provider whose terms allow it.",
       "default": "",
       "maxLength": 399,
       "allOf": [
-        { "pattern": "^(|https://[^\"'<> ]*)$" },
-        { "pattern": "^(|.*\\{z\\}.*)$" },
-        { "pattern": "^(|.*\\{x\\}.*)$" },
-        { "pattern": "^(|.*\\{y\\}.*)$" }
+        {
+          "pattern": "^(|https://[^\"'<> ]*)$"
+        },
+        {
+          "pattern": "^(|.*\\{z\\}.*)$"
+        },
+        {
+          "pattern": "^(|.*\\{x\\}.*)$"
+        },
+        {
+          "pattern": "^(|.*\\{y\\}.*)$"
+        },
+        {
+          "pattern": "^(|https://((tile\\.openstreetmap|tiles\\.stadiamaps|tile\\.thunderforest|server\\.arcgisonline)\\.(org|com)|(\\{s\\}|a|b|c)\\.basemaps\\.cartocdn\\.com)/.*)$"
+        }
       ]
     },
     "mapAttribution": {
@@ -28,6 +39,13 @@
       "default": "",
       "maxLength": 200,
       "pattern": "^[^<>\\r\\n]*$"
+    },
+    "mapOutline": {
+      "type": "boolean",
+      "title": "Use the outline of the world",
+      "description": "On: the photo map draws only the world's outline, even when an administrator has set up an online map, so nothing leaves this server when you look at it. This is yours alone.",
+      "default": false,
+      "x-witty-scope": "person"
     }
   },
   "additionalProperties": false

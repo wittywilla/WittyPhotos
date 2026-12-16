@@ -25,6 +25,8 @@ mod albums;
 mod host;
 mod map;
 mod model;
+mod pages;
+mod photos;
 mod routes;
 mod scan;
 mod sources;
@@ -48,7 +50,11 @@ async fn account_deleted(app: Arc<App>, event: Event) -> Result<(), Problem> {
 }
 
 /// A scan finished: the albums of a library the server no longer has go with it.
-async fn scan_finished(app: Arc<App>, cx: Cx) -> Result<(), Problem> {
+async fn scan_finished(app: Arc<App>, cx: Cx, event: Event) -> Result<(), Problem> {
+    if let Some(library) = event.data.get("library").and_then(|v| v.as_str()).and_then(|v| v.parse::<i64>().ok()) {
+        app.scans.finished(library);
+        app.recent.forget_library(library);
+    }
     let have = CxHost(&cx).all_photo_libraries().await?;
     Ok(app.state.forget_gone(&have)?)
 }
@@ -68,7 +74,7 @@ async fn uninstall(app: Arc<App>, u: Uninstall) -> Result<(), Problem> {
 // One thread is enough for work that is mostly waiting, and it keeps the module small.
 #[tokio::main(flavor = "current_thread")]
 async fn main() -> std::process::ExitCode {
-    let app = Arc::new(App { state: state::State::new(witty::data()) });
+    let app = Arc::new(App::new(state::State::new(witty::data())));
     // Each handler holds the app, and hands a copy to every call.
     let [a, b, c, d, e, f, g, h] = std::array::from_fn::<Arc<App>, 8, _>(|_| app.clone());
     Module::new()
@@ -81,7 +87,7 @@ async fn main() -> std::process::ExitCode {
         .source(sources::SOURCE_ALBUMS, move |cx, r| source(a.clone(), cx, sources::SOURCE_ALBUMS, r))
         .source(sources::SOURCE_ALBUM, move |cx, r| source(b.clone(), cx, sources::SOURCE_ALBUM, r))
         .event(events::USER_DELETED, move |_, ev| account_deleted(c.clone(), ev))
-        .event(events::LIBRARY_SCAN_FINISHED, move |cx, _| scan_finished(d.clone(), cx))
+        .event(events::LIBRARY_SCAN_FINISHED, move |cx, ev| scan_finished(d.clone(), cx, ev))
         .backup(move |_| {
             let app = e.clone();
             async move { Ok(app.state.flush().map(|()| BackupPrepared::default())?) }

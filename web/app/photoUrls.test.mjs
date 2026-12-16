@@ -1,47 +1,61 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 WittyWilla and contributors
-// The viewer's picture addresses, signed in by cookie (the web app on the server's own address,
-// where mediaUrl adds nothing) and by token (an app, where it adds ?token=). WittyPhotos#27: the
-// full picture was asked for at /image&v=..., which the server answers with 404.
+// PHO-036: a picture's address. A view holds no token, so the address comes from the host (witty.image):
+// asked once for each picture and width, kept until just before it runs out, asked for again after
+// that or when the page says the picture failed, never wider than the host gives.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { rmSync } from 'node:fs'
-import { join, resolve } from 'node:path'
-import { fileURLToPath, pathToFileURL } from 'node:url'
-import { build } from 'esbuild'
+import { GOOD_FOR, WIDEST, pictures } from './photoUrls.ts'
 
-const here = resolve(fileURLToPath(new URL('.', import.meta.url)))
-
-// The app's mediaUrl and mediaUrlQ (web/src/api.ts), with the token switchable.
-const api = `
-export let token = ''
-export const setTok = (t) => { token = t }
-export function mediaUrl(path) { return token ? path + (path.includes('?') ? '&' : '?') + 'token=' + token : path }
-export const mediaUrlQ = (path, q) => { const u = mediaUrl(path); return u + (u.includes('?') ? '&' : '?') + q }
-`
-
-async function load() {
-  const out = join(here, `.photoUrls.${process.pid}.tmp.mjs`)
-  const entry = `export * from ${JSON.stringify(join(here, 'photoUrls.ts'))}; export { setTok } from '@wms/app/api'`
-  await build({
-    stdin: { contents: entry, resolveDir: here, loader: 'js' }, outfile: out, bundle: true, format: 'esm', platform: 'node', logLevel: 'warning',
-    plugins: [{ name: 'app', setup(b) {
-      b.onResolve({ filter: /^@wms\/app\/api$/ }, () => ({ path: 'api', namespace: 'app' }))
-      b.onLoad({ filter: /.*/, namespace: 'app' }, () => ({ contents: api, loader: 'js' }))
-    } }],
-  })
-  try { return await import(pathToFileURL(out).href) } finally { rmSync(out, { force: true }) }
+function fake() {
+  const asked = []
+  let n = 0
+  const host = { image: async (item, o) => { asked.push([item, o]); return { url: `https://host/api/items/${item}/image?w=${o.width}&ticket=${++n}` } } }
+  return { asked, host }
 }
 
-test('the full picture has a real query string when signed in by cookie', async () => {
-  const m = await load()
-  m.setTok('')
-  assert.equal(m.fullPhoto(191, 1795918800), '/api/items/191/image?v=1795918800')
-  assert.equal(m.fullPhoto(191), '/api/items/191/image')
+test('thumbnails at 320 and 480 and the full picture are asked for by item number', async () => {
+  const { asked, host } = fake()
+  const p = pictures(() => host)
+  assert.match(await p.url(191, 480, 'thumb'), /items\/191\/image\?w=480/)
+  await p.url(191, 320, 'thumb')
+  await p.url(191, 4096)
+  assert.deepEqual(asked, [['191', { kind: 'thumb', width: 480 }], ['191', { kind: 'thumb', width: 320 }], ['191', { kind: 'primary', width: 4096 }]])
 })
 
-test('and when signed in by token', async () => {
-  const m = await load()
-  m.setTok('abc')
-  assert.equal(m.fullPhoto(191, 5), '/api/items/191/image?token=abc&v=5')
+test('the same picture at the same width is asked for once, even at the same moment', async () => {
+  const { asked, host } = fake()
+  const p = pictures(() => host)
+  const [a, b] = await Promise.all([p.url(7, 480, 'thumb'), p.url(7, 480, 'thumb')])
+  assert.equal(a, b)
+  assert.equal(await p.url(7, 480, 'thumb'), a)
+  assert.equal(asked.length, 1)
+})
+
+test('an address that nears its end is asked for again, and one that failed on request', async () => {
+  const { asked, host } = fake()
+  let t = 1000
+  const p = pictures(() => host, () => t)
+  const first = await p.url(7, 480, 'thumb')
+  t += GOOD_FOR - 1
+  assert.equal(await p.url(7, 480, 'thumb'), first)
+  t += 2
+  const second = await p.url(7, 480, 'thumb')
+  assert.notEqual(second, first)
+  assert.notEqual(await p.url(7, 480, 'thumb', true), second, 'the picture failed to load: a new address')
+  assert.equal(asked.length, 3)
+})
+
+test('the width stays between 1 and what the host gives, and a failed ask is not kept', async () => {
+  const { asked, host } = fake()
+  const p = pictures(() => host)
+  await p.url(1, 99999)
+  await p.url(2, 0)
+  await p.url(3, 100.6)
+  assert.deepEqual(asked.map(([, o]) => o.width), [WIDEST, 1, 101])
+  let fail = true
+  const flaky = pictures(() => ({ image: async () => { if (fail) throw new Error('no'); return { url: 'https://host/x' } } }))
+  await assert.rejects(flaky.url(5, 480))
+  fail = false
+  assert.equal(await flaky.url(5, 480), 'https://host/x')
 })

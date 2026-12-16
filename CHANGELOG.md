@@ -3,6 +3,10 @@
 What changed in WittyPhotos, newest first. What changed before it had a repository of its own is in the
 [WittyMediaServer changelog](https://github.com/wittywilla/WittyMediaServer/blob/master/CHANGELOG.md).
 
+## 0.8.0-alpha
+
+The photo pages are web views of module API 7: the timeline with the viewer and albums, and the photo map, served from the module's own routes. Favourites belong to the module, the map outline is a per-person setting, and map tile hosts are limited to a listed set.
+
 ## 0.7.0-alpha
 
 ### What's new
