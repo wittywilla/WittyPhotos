@@ -172,12 +172,24 @@ try {
   await until('the dialog closes', () => run("!document.querySelector('.wp-dialog')", view))
   await run("document.querySelector('[aria-label^=\"Open in the app\"]').click()", view)
   await until('the app is asked to open it', async () => /"navigate".*"item"/.test(await hostLog()))
-  // A live photo shows its badge; with no address for the clip from the bridge, the app plays it.
+  // A live photo shows its Live button when the bridge gives the clip's address. Holding the button plays
+  // the clip on the picture: a <video> that is muted, loops and has that address; letting go stops it.
   await until('the Live button shows', () => run("!!document.querySelector('.wp-live')", view))
-  const plays = async () => ((await hostLog()).match(/"play"/g) ?? []).length
-  const before = await plays()
-  await run("document.querySelector('.wp-live').click()", view)
-  await until('the app is asked to play the motion', async () => (await plays()) > before)
+  const clipOf = () => run("(() => { const v = document.querySelector('.wp-viewer video'); return v ? { muted: v.muted, loop: v.loop, src: v.currentSrc || v.src } : null })()", view)
+  assert.equal(await clipOf(), null, 'nothing plays before it is held')
+  const button = JSON.parse(await run("(() => { const r = document.querySelector('.wp-live').getBoundingClientRect(); return JSON.stringify({ x: r.x + r.width / 2, y: r.y + r.height / 2 }) })()", view))
+  const frame = JSON.parse(await run("(() => { const r = document.getElementById('v').getBoundingClientRect(); return JSON.stringify({ x: r.x, y: r.y }) })()"))
+  const mouse = (type) => send('Input.dispatchMouseEvent', { type, x: frame.x + button.x, y: frame.y + button.y, button: 'left', buttons: type === 'mouseReleased' ? 0 : 1, clickCount: 1 }, sessionId)
+  await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: frame.x + button.x, y: frame.y + button.y }, sessionId)
+  await mouse('mousePressed')
+  const playing = await until('holding the Live button plays the clip', clipOf, 5000)
+  assert.equal(playing.muted, true, 'the clip is muted')
+  assert.equal(playing.loop, true, 'and loops')
+  assert.match(playing.src, /\/api\/items\/\d+\/motion\?ticket=/, 'from the address the bridge gave')
+  await until('the clip is a video the browser accepted', () => run("document.querySelector('.wp-viewer video').error === null", view))
+  await mouse('mouseReleased')
+  await until('letting go stops it', async () => (await clipOf()) === null)
+  assert.ok(!/"play"/.test(await hostLog()), 'the app is not asked to play a live photo')
   // The slideshow steps on by itself, after the seconds chosen, and stops when told to.
   const pick = (v) => run(`(() => { const s = document.querySelector('select[aria-label=Slideshow]'); Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(s, '${v}'); s.dispatchEvent(new Event('change', { bubbles: true })) })()`, view)
   const shown = await title()

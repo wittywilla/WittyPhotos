@@ -44,6 +44,9 @@ export const PHOTOS = Array.from({ length: 12 }, (_, i) => {
 })
 const place = (p, i) => (i < 6 ? { lat: 52.37 + i * 0.002, lon: 4.9 + i * 0.002 } : i < 9 ? { lat: 48.85, lon: 2.35 } : null)
 
+/** A made-up clip: 64 by 64, 0.3 seconds, H.264 in MP4, no sound. */
+const CLIP = Buffer.from('AAAAIGZ0eXBpc29tAAACAGlzb21pc28yYXZjMW1wNDEAAAMxbW9vdgAAAGxtdmhkAAAAAAAAAAAAAAAAAAAD6AAAASwAAQAAAQAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgAAAlx0cmFrAAAAXHRraGQAAAADAAAAAAAAAAAAAAABAAAAAAAAASwAAAAAAAAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAABAAAAAAEAAAABAAAAAAAAkZWR0cwAAABxlbHN0AAAAAAAAAAEAAAEsAAAAAAABAAAAAAHUbWRpYQAAACBtZGhkAAAAAAAAAAAAAAAAAAAoAAAADABVxAAAAAAALWhkbHIAAAAAAAAAAHZpZGUAAAAAAAAAAAAAAABWaWRlb0hhbmRsZXIAAAABf21pbmYAAAAUdm1oZAAAAAEAAAAAAAAAAAAAACRkaW5mAAAAHGRyZWYAAAAAAAAAAQAAAAx1cmwgAAAAAQAAAT9zdGJsAAAAu3N0c2QAAAAAAAAAAQAAAKthdmMxAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAAAAEAAQABIAAAASAAAAAAAAAABFExhdmM2My4xLjEwMiBsaWJ4MjY0AAAAAAAAAAAAAAAAGP//AAAAMWF2Y0MBQsAK/+EAGGdCwAqmERCbARAAAAMAEAAAAwFA8SJhGAEABmjIQgOSyAAAABBwYXNwAAAAAQAAAAEAAAAUYnRydAAAAAAAAEdaAAAAAAAAABhzdHRzAAAAAAAAAAEAAAADAAAEAAAAABRzdHNzAAAAAAAAAAEAAAABAAAAHHN0c2MAAAAAAAAAAQAAAAEAAAADAAAAAQAAACBzdHN6AAAAAAAAAAAAAAADAAACmQAAAAoAAAAKAAAAFHN0Y28AAAAAAAAAAQAAA2EAAABhdWR0YQAAAFltZXRhAAAAAAAAACFoZGxyAAAAAAAAAABtZGlyYXBwbAAAAAAAAAAAAAAAACxpbHN0AAAAJKl0b28AAAAcZGF0YQAAAAEAAAAATGF2ZjYzLjEuMTAyAAAACGZyZWUAAAK1bWRhdAAAAnMGBf//b9xF6b3m2Ui3lizYINkj7u94MjY0IC0gY29yZSAxNjUgcjMyMjIgYjM1NjA1YSAtIEguMjY0L01QRUctNCBBVkMgY29kZWMgLSBDb3B5bGVmdCAyMDAzLTIwMjUgLSBodHRwOi8vd3d3LnZpZGVvbGFuLm9yZy94MjY0Lmh0bWwgLSBvcHRpb25zOiBjYWJhYz0wIHJlZj0xNiBkZWJsb2NrPTE6MDowIGFuYWx5c2U9MHgxOjB4MTMxIG1lPXVtaCBzdWJtZT0xMCBwc3k9MSBwc3lfcmQ9MS4wMDowLjAwIG1peGVkX3JlZj0xIG1lX3JhbmdlPTI0IGNocm9tYV9tZT0xIHRyZWxsaXM9MiA4eDhkY3Q9MCBjcW09MCBkZWFkem9uZT0yMSwxMSBmYXN0X3Bza2lwPTEgY2hyb21hX3FwX29mZnNldD0tMiB0aHJlYWRzPTIgbG9va2FoZWFkX3RocmVhZHM9MSBzbGljZWRfdGhyZWFkcz0wIG5yPTAgZGVjaW1hdGU9MSBpbnRlcmxhY2VkPTAgYmx1cmF5X2NvbXBhdD0wIGNvbnN0cmFpbmVkX2ludHJhPTAgYmZyYW1lcz0wIHdlaWdodHA9MCBrZXlpbnQ9MjUwIGtleWludF9taW49MTAgc2NlbmVjdXQ9NDAgaW50cmFfcmVmcmVzaD0wIHJjX2xvb2thaGVhZD02MCByYz1jcmYgbWJ0cmVlPTEgY3JmPTQwLjAgcWNvbXA9MC42MCBxcG1pbj0wIHFwbWF4PTY5IHFwc3RlcD00IGlwX3JhdGlvPTEuNDAgYXE9MToxLjAwAIAAAAAeZYiCB/iIwUAAQA44ABqOAAXuNvvrrrrrrrrrrrrwAAAABkGaHA7wjAAAAAZBmioDfCM=', 'base64')
+
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css' }
 
 const HOST_PAGE = `<!doctype html><meta charset="utf-8"><title>host</title>
@@ -66,7 +69,13 @@ const answers = {
     if (!r.ok) throw { code: -32000, message: j.message || 'failed', data: { code: 'failed', status: r.status } }
     return j
   },
-  image: (p) => ({ url: location.origin + '/api/items/' + p.item + '/image?w=' + (p.width || 0) + '&kind=' + (p.kind || 'primary') }),
+  image: async (p) => {
+    if (p.kind !== 'motion') return { url: location.origin + '/api/items/' + p.item + '/image?w=' + (p.width || 0) + '&kind=' + (p.kind || 'primary') }
+    // Like the real host: an address for an item with a clip, the problem WM4008 for one without.
+    const r = await fetch('/api/clip?item=' + encodeURIComponent(p.item))
+    if (!r.ok) throw { code: -32000, message: 'item ' + p.item + ' has no motion clip', data: { code: 'WM4008', status: 404 } }
+    return { url: location.origin + (await r.json()).path }
+  },
   navigate: (p) => { window.__log.push(['navigate', p]); return {} },
   play: (p) => { window.__log.push(['play', p]); return {} },
   notify: (p) => { window.__log.push(['notify', p]); return {} },
@@ -104,8 +113,17 @@ export function fixtures(module) {
       const origin = `http://${req.headers.host}`
       const images = name === 'map' ? JSON.parse(readFileSync(join(module, 'witty.json'), 'utf8')).views.map.images.join(' ') : ''
       // What a host gives a view: nothing, except its own files and this server's pictures.
-      const csp = `default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' ${origin}/api/items/ ${images} data: blob:; media-src 'self' blob:; base-uri 'none'; form-action 'none'`
+      const csp = `default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' ${origin}/api/items/ ${images} data: blob:; media-src 'self' ${origin}/api/items/ blob:; base-uri 'none'; form-action 'none'`
       return send(200, TYPES[extname(file)] || 'application/octet-stream', readFileSync(file), { 'content-security-policy': csp, 'access-control-allow-origin': '*' })
+    }
+    // What the bridge's image asks first: has the item a clip? Photos have, as the details say (live).
+    if (url.pathname === '/api/clip') {
+      const p = PHOTOS.find((x) => x.id === Number(url.searchParams.get('item')))
+      return p?.kind === 'photo' ? json({ path: `/api/items/${p.id}/motion?ticket=t` }) : json({ message: 'no clip' }, 404)
+    }
+    const motion = /^\/api\/items\/(\d+)\/motion$/.exec(url.pathname)
+    if (motion) {
+      return send(PHOTOS.some((p) => p.id === Number(motion[1]) && p.kind === 'photo') && url.searchParams.get('ticket') ? 200 : 404, 'video/mp4', CLIP)
     }
     const image = /^\/api\/items\/(\d+)\/image$/.exec(url.pathname)
     if (image) {

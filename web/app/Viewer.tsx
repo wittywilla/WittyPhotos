@@ -2,8 +2,9 @@
 // Copyright (C) 2026 WittyWilla and contributors
 // WittyPhotos' picture viewer: one picture filling the page over the library. Step through the
 // list, zoom, slideshow, its details, its albums and its heart. With a remote: Left and Right
-// step, Enter starts or stops the slideshow, Down reaches the buttons, Back closes. A clip plays
-// in the app's own player (witty.play), which a page of its own can't draw.
+// step, Enter starts or stops the slideshow, Down reaches the buttons, Back closes. A video plays
+// in the app's own player (witty.play), which a page of its own can't draw; a live photo's clip
+// plays on the picture itself.
 import { useEffect, useRef, useState } from 'react'
 import * as api from './api'
 import { AddToAlbum } from './Albums'
@@ -54,20 +55,31 @@ export default function Viewer({ id, list, lib, me, onOpen, onClose, onChanged }
     return () => clearTimeout(t)
   }, [slide, id, next?.id]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  // A live photo's motion: inline and muted when the host gives the clip's address, else the app plays it.
+  // A live photo's motion: inline and muted, from the clip's address. With no clip (the host says so), no Live button.
   const [clip, setClip] = useState<string | null>(null)
   const [moving, setMoving] = useState(false)
   const holder = useRef<ReturnType<typeof hold> | null>(null)
   holder.current ??= hold(setMoving)
+  // The Live button plays while it is held; a short press or the keyboard toggles it.
+  const held = useRef(false)
+  const buttonHolder = useRef<ReturnType<typeof hold> | null>(null)
+  buttonHolder.current ??= hold((on) => { if (on) held.current = true; setMoving(on) })
+  const askClip = (live: () => boolean) => motionAddress(id, (item, o) => host().image(item, o)).then((a) => { if (live()) setClip(a) }, () => { if (live()) setClip(null) })
   useEffect(() => {
     setClip(null); setMoving(false)
     if (!isLive(d)) return
     let live = true
-    void motionAddress(id).then((a) => { if (live) setClip(a) })
+    void askClip(() => live)
     return () => { live = false }
   }, [id, d?.live]) // eslint-disable-line react-hooks/exhaustive-deps
   const plan = planFor(d, clip)
-  const playMotion = () => { if (plan === 'inline') setMoving((m) => !m); else if (plan === 'app') void host().play(String(id)) }
+  const toggleMotion = (e: React.MouseEvent) => {
+    if (e.detail > 0 && held.current) { held.current = false; return } // the press that played it ended with this click
+    setMoving((m) => !m)
+  }
+  // The address lasts ten minutes: when the clip won't load, ask for a fresh one once.
+  const clipTried = useRef(false)
+  useEffect(() => { clipTried.current = false }, [id])
 
   const zoomBy = (f: number) => setZoom((z) => { const n = Math.min(8, Math.max(1, z * f)); if (n === 1) setPan({ x: 0, y: 0 }); return n })
   const toggleFav = async () => {
@@ -129,7 +141,8 @@ export default function Viewer({ id, list, lib, me, onOpen, onClose, onChanged }
             {/* A sharp preview first, then the full picture. */}
             <Pic id={id} width={1280} className="wp-img under" near={0} style={{ visibility: loadedFull ? 'hidden' : 'visible' }} />
             <FullPicture id={id} alt={title || ''} onLoad={() => setLoadedFull(true)} />
-            {plan === 'inline' && moving && clip && <video className="wp-img" src={clip} autoPlay muted loop playsInline aria-hidden="true" />}
+            {plan === 'inline' && moving && clip && <video className="wp-img wp-motion" src={clip} autoPlay muted loop playsInline aria-hidden="true"
+              onError={() => { if (!clipTried.current) { clipTried.current = true; void askClip(() => true) } }} />}
           </div>
         )}
         {prev && <button className="wp-nav prev" onClick={() => onOpen(prev.id)} aria-label="Previous picture"><IconLeft size={32} /></button>}
@@ -139,8 +152,10 @@ export default function Viewer({ id, list, lib, me, onOpen, onClose, onChanged }
         <button className="ibtn" onClick={onClose} aria-label="Close" title="Close (Esc)"><IconClose /></button>
         <div className="wp-v-title"><b>{title}</b>{d && <span>{takenDate(d.takenAt)}{d.takenAt > 0 ? `, ${takenTime(d.takenAt)}` : ''}</span>}</div>
         {me.canReact && <button className={'ibtn' + (d?.favorite ? ' on' : '')} onClick={() => void toggleFav()} aria-pressed={!!d?.favorite} aria-label="Favourite" title="Favourite (F)">{d?.favorite ? '♥' : '♡'}</button>}
-        {plan !== 'none' && <button className={'btn sm wp-live' + (moving ? ' primary' : '')} onClick={playMotion} aria-pressed={plan === 'inline' ? moving : undefined}
-          title={plan === 'inline' ? 'Live photo: hold the picture to play it' : 'Live photo: plays in the app'}>Live</button>}
+        {plan === 'inline' && <button className={'btn sm wp-live' + (moving ? ' primary' : '')} onClick={toggleMotion} aria-pressed={moving}
+          onPointerDown={() => { held.current = false; buttonHolder.current?.press() }} onPointerUp={() => buttonHolder.current?.release()}
+          onPointerLeave={() => buttonHolder.current?.release()} onPointerCancel={() => buttonHolder.current?.release()}
+          title="Live photo: hold the picture or this button to play it">Live</button>}
         {me.canPost && <button className="ibtn" onClick={() => setAlbum(true)} aria-label="Add to album" title="Add to album"><IconPlus /></button>}
         <button className="ibtn" onClick={() => void host().navigate({ item: String(id) })} aria-label="Open in the app, to share it or show it on another device" title="Open in the app, to share it or show it on another device"><IconExternal /></button>
         <select className="select sm" value={slide} aria-label="Slideshow" onChange={(e) => setSlide(Number(e.target.value))}>

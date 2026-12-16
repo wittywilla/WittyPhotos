@@ -4,7 +4,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { DEFAULT_SLIDE, SLIDE_SECONDS, nextInShow, slideDelay, toggleSlide } from './slideshow.ts'
-import { hold, isLive, planFor } from './motion.ts'
+import { hold, isLive, motionAddress, planFor } from './motion.ts'
 
 test('the choices are 2, 3, 5, 8 and 15 seconds and it starts at 5', () => {
   assert.deepEqual(SLIDE_SECONDS, [2, 3, 5, 8, 15])
@@ -30,8 +30,16 @@ test('only a photo with a clip beside it is live, and it plays inline only with 
   assert.ok(isLive({ kind: 'photo', live: true }))
   assert.ok(!isLive({ kind: 'photo' }) && !isLive({ kind: 'video', live: true }) && !isLive(null))
   assert.equal(planFor({ kind: 'photo' }, 'https://h/x'), 'none')
-  assert.equal(planFor({ kind: 'photo', live: true }, null), 'app')
+  assert.equal(planFor({ kind: 'photo', live: true }, null), 'none', 'no clip, no Live button')
   assert.equal(planFor({ kind: 'photo', live: true }, 'https://h/x'), 'inline')
+})
+
+test('the clip address is asked of the bridge, and an item with no clip gives none', async () => {
+  const asked = []
+  assert.equal(await motionAddress(7, async (item, o) => { asked.push([item, o]); return { url: 'https://h/api/items/7/motion?ticket=t' } }), 'https://h/api/items/7/motion?ticket=t')
+  assert.deepEqual(asked, [['7', { kind: 'motion' }]])
+  assert.equal(await motionAddress(7, async () => { throw Object.assign(new Error('none'), { problem: { code: 'WM4008', status: 404 } }) }), null)
+  await assert.rejects(motionAddress(7, async () => { throw Object.assign(new Error('down'), { problem: { code: 'WM2003' } }) }), /down/)
 })
 
 test('press and hold, or a resting pointer, plays; letting go or leaving stops', async () => {

@@ -91,7 +91,7 @@ h1, h2, h3 { margin: 0; }
 .wp-img-wrap, .wp-video { position: absolute; inset: 0; display: grid; place-items: center; transition: transform .08s linear; }
 .wp-img-wrap .wp-pic, .wp-video .wp-pic { position: absolute; inset: 0; }
 .wp-img-wrap img.wp-img, .wp-video img.wp-img { object-fit: contain; }
-.wp-img-wrap > img.wp-img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+.wp-img-wrap > img.wp-img, .wp-img-wrap > video.wp-motion { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
 .wp-playbtn { position: absolute; z-index: 2; }
 .wp-nav { position: absolute; top: 50%; transform: translateY(-50%); width: 52px; height: 72px; border: 0; border-radius: var(--radius); background: rgb(0 0 0 / .35); color: var(--on-image); display: grid; place-items: center; z-index: 3; }
 .wp-nav.prev { left: 10px; } .wp-nav.next { right: 10px; }
