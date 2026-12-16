@@ -17,7 +17,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
-          # All of it, with tags: needs-bump below compares with the last tag.
+          # All of it, with tags.
           fetch-depth: 0
           fetch-tags: true
       # Commits from Windows lose the executable bit, and a release can't run what's left.
@@ -28,35 +28,28 @@ jobs:
             [ "${info%% *}" = 100755 ] || echo "$f"
           done)
           [ -z "$bad" ] || { echo "Not executable in git. Run git update-index --chmod=+x on:"; echo "$bad"; exit 1; }
-      # The newest patch release: every Go patch fixes security problems in the
-      # standard library that programs ship with.
-      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7
+      - uses: dtolnay/rust-toolchain@stable
         with:
-          go-version: "1.27.x"
-          check-latest: true
-          cache: false
+          components: rustfmt, clippy
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: cargo-${{ hashFiles('Cargo.lock') }}
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
         with:
           node-version: 22
-      - name: The manifest
-        run: go run github.com/wittywilla/wittymodule/cmd/wittymodule@v0.6.0 check .
-      # Tags never move, so a change that keeps the last tag's version could never reach
-      # anyone under its own number. Documentation doesn't count.
-      - name: Changed since the last tag means a new version
-        run: go run github.com/wittywilla/wittymodule/cmd/wittymodule@v0.6.0 needs-bump .
-      - name: go.mod names released versions only
-        run: |
-          if grep -q '^replace' go.mod; then echo "go.mod has replace directives, which go install refuses"; exit 1; fi
-          go mod tidy -diff
-      - run: go vet ./...
-      - run: go test ./... -count=1
-      - name: Build every platform
-        run: |
-          for t in windows/amd64 windows/arm64 darwin/amd64 darwin/arm64 linux/amd64 linux/arm64 linux/arm linux/386 freebsd/amd64 freebsd/arm64; do
-            echo "== $t"
-            flags=""
-            GOOS=${t%/*} GOARCH=${t#*/} GOARM=7 CGO_ENABLED=0 go build -gcflags="$flags" ./... || exit 1
-          done
+      - run: cargo fmt --check
+      - run: cargo clippy --workspace --all-targets -- -D warnings
+      - run: cargo test --workspace
+      # The SDK's own checks of the manifest, the routes and the running module (its low-end
+      # profile among them).
+      - name: Install the witty tool
+        run: cargo install --git https://github.com/wittywilla/WittyModule --branch sdk/witty-0.10 witty-cli --locked
+      - run: witty check --strict
+      - run: witty test --ci
       - name: Install
         run: if [ -f package-lock.json ]; then npm ci --ignore-scripts --no-audit --no-fund; else npm install --ignore-scripts --no-audit --no-fund; fi
       - run: npm test --if-present

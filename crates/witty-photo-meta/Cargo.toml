@@ -1,0 +1,21 @@
+[package]
+name = "witty-photo-meta"
+description = "What a photo says about itself, read from its header without decoding it: EXIF, size and RAW previews."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[features]
+# Pictures made from bytes, for the tests of what uses this crate.
+pictures = []
+
+[dependencies]
+
+[dev-dependencies]
+tempfile = "3"
+
+[lints]
+workspace = true

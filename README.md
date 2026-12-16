@@ -41,42 +41,33 @@ How to use it is in **Help** inside WittyMediaServer: see Photos.
 
 ## How to get it
 
-An admin adds it from the module store inside WittyMediaServer: **Settings → Module store**, then **Browse**, then **Install** beside WittyPhotos. The range this version fits is in `module.json`: WittyMediaServer 0.9.0-alpha through 0.9.x, module API 6. The server takes modules made for its own series only: this version is for 0.9 servers, and servers 0.8.x keep the 0.5.x line. How modules work on the server is in its [docs/MODULES.md](https://github.com/wittywilla/WittyMediaServer/blob/v0.9.0-alpha/docs/MODULES.md).
+An admin adds it from the module store inside WittyMediaServer: **Settings → Module store**, then **Browse**, then **Install** beside WittyPhotos. The range this version fits is in `witty.json`: WittyMediaServer 0.10.0-alpha up to 0.11, module API 7. The server takes modules made for its own series only: servers 0.9.x keep the 0.6.x line. How modules work on the server is in its [docs/MODULES.md](https://github.com/wittywilla/WittyMediaServer/blob/v0.9.0-alpha/docs/MODULES.md).
 
 ## What it needs
 
-[WittyModule](https://github.com/wittywilla/WittyModule) 0.6.0 (module API 6), which is how a server talks to it, and a SQLite driver written in Go, both built in. It's written in Go with no cgo, and needs WittyMediaServer with module API 6 (0.9.0-alpha or later). It keeps its albums in its own data folder.
+The [WittyModule](https://github.com/wittywilla/WittyModule) SDK for module API 7 (the `witty` crate, branch `sdk/witty-0.10`), with SQLite built in. It is written in Rust and needs WittyMediaServer 0.10.0-alpha or later in the 0.10 series. It keeps its albums in its own data folder, and asks for the data, library, media and users permissions (never the network).
 
 ## Platforms
 
-A program is built for each system below, and the server uses the right one.
-
-| System | Where it stands |
-|---|---|
-| Linux (x64, arm64, 32-bit ARM, x86) | Its tests pass on x64. The other CPUs are only built |
-| Windows (x64, arm64) | Built. This version hasn't been run on Windows since it became its own program |
-| macOS (Intel, Apple silicon) | Built by the release tool. It has not been run on a real Mac |
-| FreeBSD (amd64, arm64) | Cross-compiled only. It has not been run |
-
-On macOS and FreeBSD the server has no sandbox for a module's helper: it gets a small environment and a soft memory limit, and nothing more.
+A program is built for each system the server runs on, and the server uses the right one. This version's tests run on the machine that builds it; what runs on Windows, Linux and the other systems is stated in the release notes once it has been tried there.
 
 ## Building and testing
 
-You need Go 1.26 or newer. In a worktree, first run WittyMediaServer's `scripts/dev-modules.mjs` (or the copy its `--root` option keeps in the folder above the repositories). It writes a `go.work` that git ignores, so the checkout builds against the repositories beside it. Never run `go work use`.
+You need Rust 1.95 or newer and a C compiler (SQLite is built in).
 
 ```bash
-go vet ./...
+cargo fmt --check
+cargo clippy --workspace --all-targets -- -D warnings
+cargo test --workspace
 ```
 
 ```bash
-go test ./... -count=1
+cargo install --git https://github.com/wittywilla/WittyModule --branch sdk/witty-0.10 witty-cli --locked
+witty check --strict
+witty test
 ```
 
-```bash
-go run github.com/wittywilla/wittymodule/cmd/wittymodule check .
-```
-
-The last one checks the manifest. The web part (`web/`) is tested and built as CI does it:
+The last two check the manifest, the routes and the settings, and then run the module and measure it (its low-end profile among them). The web part (`web/`) is tested and built as CI does it:
 
 ```bash
 npm ci
@@ -86,21 +77,13 @@ npm run build:bundle
 
 That builds with WittyModule's web builder (`kit/web/build-bundle.mjs`, from a WittyModule checkout beside this one, or `WITTYMODULE=<checkout>`).
 
-`go run github.com/wittywilla/wittymodule/cmd/wittymodule pack -targets linux/amd64 -out release .` builds a release for one system. CI also builds for every system.
-
-The parsers are fuzz-tested:
-
-```bash
-go test -fuzz=FuzzParse
-```
-
-Its routes, data and lifecycle are listed in `integration.json` (WittyMediaServer docs/MODULES-API5.md). To use it as a library, `wittyphotos.ReadFile(path)`, `wittyphotos.Dimensions(path)` and `wittyphotos.RawPreview(path)` do the three jobs above.
+`crates/witty-photo-meta` reads EXIF, picture sizes and the JPEG inside a camera RAW file, and can be used on its own. Its parsers are tested with damaged and hostile input (`cargo test -p witty-photo-meta`). What became what in the move from Go is in [docs/RUST-PORT.md](docs/RUST-PORT.md).
 
 ## In every app: its server-driven UI
 
-It carries its own `sdui.json`, written from package `ui` (`go test ./ui -update-sdui`): the page of every photo library (the timeline, with albums, favourites, folders, the map and people where the app has them; its albums and every photo elsewhere), the Photos page, a page of a library's albums and one of an album's pictures, the map's settings, and a row for the page editor's gallery.
+It carries its own `sdui.json` (the web part's file; the Go code that wrote it is gone, so it is edited by hand now): the page of every photo library (the timeline, with albums, favourites, folders, the map and people where the app has them; its albums and every photo elsewhere), the Photos page, a page of a library's albums and one of an album's pictures, the map's settings, and a row for the page editor's gallery.
 
-The file is checked with `wittymodule check` and described in WittyMediaServer's [docs/SDUI-MODULES.md](https://github.com/wittywilla/WittyMediaServer/blob/v0.9.0-alpha/docs/SDUI-MODULES.md).
+The file is described in WittyMediaServer's [docs/SDUI-MODULES.md](https://github.com/wittywilla/WittyMediaServer/blob/v0.9.0-alpha/docs/SDUI-MODULES.md).
 
 **Working on a Mac?** Start with WittyMediaServer's [MAC-START-HERE.md](https://github.com/wittywilla/WittyMediaServer/blob/v0.9.0-alpha/MAC-START-HERE.md): what to install, what to clone, and every Mac task in order: this module's is item 7.1 (wittywilla/WittyMediaServer#571).
 
@@ -116,7 +99,7 @@ WittyPhotos is part of the WittyMediaServer project: [server repository](https:/
 
 A version tag builds a program for every platform, signs the checksum list, and publishes a release that servers can install.
 
-Versions move in small steps as work lands. `go run github.com/wittywilla/wittymodule/cmd/wittymodule@v0.6.0 bump .` raises it
+Versions move in small steps as work lands. The Go release tool's `bump` raises it
 everywhere it is written (add `-part minor` for a bigger step). A bump isn't a release: nothing is
 tagged or published until you tag it. CI fails when code changed since the last tag and the version
 didn't, because tags never move.
