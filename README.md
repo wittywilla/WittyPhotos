@@ -94,7 +94,7 @@ The parsers are fuzz-tested:
 go test -fuzz=FuzzParse
 ```
 
-Its routes, data and lifecycle are listed in `integration.json` (WittyMediaServer docs/MODULES-API5.md). To use it as a library, `wittyphotos.ReadFile(path)`, `wittyphotos.Dimensions(path)` and `wittyphotos.RawPreview(path)` do the three jobs above.
+Its routes, data and lifecycle are listed in `integration.json` (WittyMediaServer docs/MODULES-API6.md). To use it as a library, `wittyphotos.ReadFile(path)`, `wittyphotos.Dimensions(path)` and `wittyphotos.RawPreview(path)` do the three jobs above.
 
 ## In every app: its server-driven UI
 
