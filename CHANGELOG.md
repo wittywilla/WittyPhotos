@@ -3,6 +3,27 @@
 What changed in WittyPhotos, newest first. What changed before it had a repository of its own is in the
 [WittyMediaServer changelog](https://github.com/wittywilla/WittyMediaServer/blob/master/CHANGELOG.md).
 
+## 0.7.0-alpha
+
+### What's new
+
+- **Written in Rust, for module API 7.** The program is a Rust module on the WittyModule 0.10 SDK, for servers 0.10.0-alpha and later in the 0.10 series. It does what the Go program did: what a photo says about itself, albums, the photo map and its settings, and the two sources the apps draw albums from. Its manifest is `witty.json`, its routes `api.json`, its settings `settings.json`.
+- **The server asks it about photos through the scan.** Describing a photo gives its date, offset, camera, lens, exposure, position and size; camera RAW files (25 endings) are claimed by the module itself.
+- **RAW previews and EXIF over two routes** (`/preview`, `/exif`) in place of the Go helper's `read`, `dimensions` and `preview` calls. The refusals keep their names: `bad-call`, `no-preview`, `no-exif`.
+
+### Changed and fixed
+
+- **Pictures are checked one by one against the library** (the server's list call can't be asked about a set of numbers), sixteen at a time.
+- **Bodies are refused above their limit** (16 KB for an album, 64 KB for a list of pictures) with 413, before they are read.
+- **Taking the module off** can keep the albums or remove the data folder, and a library that is gone takes its albums at the next scan.
+- **Only the data, library, media and users permissions** are asked for, each with its reason. Nothing leaves the server.
+
+### Developer notes
+
+- `crates/witty-photo-meta` has the EXIF, picture-size and RAW-preview readers, with no dependencies, and every test of the Go parsers with the same inputs. `crates/wittyphotos` is the module.
+- The Go files, `go.mod` and the `wittymodule` check are gone. `module.json`, `integration.json` and `sdui.json` stay for the web part and its build; `docs/RUST-PORT.md` says what became what.
+- CI runs `cargo fmt --check`, `cargo clippy`, `cargo test`, `witty check --strict` and `witty test`. The release workflows still use the Go release tool and are unchanged.
+
 ## 0.6.0
 
 ### What's new

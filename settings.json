@@ -1,0 +1,34 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "mapOnline": {
+      "type": "boolean",
+      "title": "Use an online map",
+      "description": "Off: only the outline, and nothing leaves this server. Without an online map, the photo map draws the world's outline from this server and asks no one for anything. With one, each person's browser asks the map's provider for the squares it shows, so the provider sees roughly where they are looking.",
+      "default": false
+    },
+    "mapTiles": {
+      "type": "string",
+      "title": "Online map address",
+      "description": "An https address of map squares with {z}, {x} and {y} in it, such as https://tile.example.org/{z}/{x}/{y}.png. Use a provider whose terms allow it.",
+      "default": "",
+      "maxLength": 399,
+      "allOf": [
+        { "pattern": "^(|https://[^\"'<> ]*)$" },
+        { "pattern": "^(|.*\\{z\\}.*)$" },
+        { "pattern": "^(|.*\\{x\\}.*)$" },
+        { "pattern": "^(|.*\\{y\\}.*)$" }
+      ]
+    },
+    "mapAttribution": {
+      "type": "string",
+      "title": "Credit to show on the map",
+      "description": "The credit the provider asks for, as one line of plain text.",
+      "default": "",
+      "maxLength": 200,
+      "pattern": "^[^<>\\r\\n]*$"
+    }
+  },
+  "additionalProperties": false
+}

@@ -1,0 +1,106 @@
+{
+  "$schema": "https://schemas.wittymediaserver.com/module/7/manifest.json",
+  "id": "wittyphotos",
+  "name": "WittyPhotos",
+  "version": "0.7.0-alpha",
+  "publisher": "wittywilla",
+  "license": "AGPL-3.0-or-later",
+  "repo": "wittywilla/WittyPhotos",
+  "status": "incomplete",
+  "statusNote": "The photo screens (timeline, albums, map and viewer in the web and desktop apps) aren't part of this version yet.",
+  "api": "7",
+  "server": ">=0.10.0-alpha <0.11.0",
+  "summary": "Photo libraries: what a photo says about itself (RAW files too), albums, and the map.",
+  "description": "docs/description.md",
+  "categories": [
+    "photos"
+  ],
+  "permissions": [
+    {
+      "capability": "data",
+      "why": "Keeps the albums in a database of its own."
+    },
+    {
+      "capability": "library.read",
+      "why": "Checks which libraries and pictures a person may see, so an album never shows anyone more than the library does."
+    },
+    {
+      "capability": "media.read",
+      "why": "Reads the start of a photo's file for what it says about itself, and the JPEG a camera RAW file carries."
+    },
+    {
+      "capability": "users.read",
+      "why": "Shows the name of the person who shared an album."
+    }
+  ],
+  "processes": {
+    "main": {
+      "run": "on-demand",
+      "idleStop": "2m",
+      "limits": {
+        "memory": "32MB",
+        "cpu": 0.25
+      }
+    }
+  },
+  "build": {
+    "main": {
+      "kind": "rust",
+      "main": "wittyphotos"
+    }
+  },
+  "routes": "api.json",
+  "settings": "settings.json",
+  "extends": {
+    "scan": {
+      "libraryKinds": [
+        "photos"
+      ],
+      "process": "main",
+      "describe": true,
+      "identify": true,
+      "extensions": [
+        ".3fr",
+        ".arw",
+        ".cr2",
+        ".cr3",
+        ".crw",
+        ".dcr",
+        ".dng",
+        ".erf",
+        ".fff",
+        ".iiq",
+        ".kdc",
+        ".mef",
+        ".mos",
+        ".mrw",
+        ".nef",
+        ".nrw",
+        ".orf",
+        ".pef",
+        ".raf",
+        ".rw2",
+        ".rwl",
+        ".sr2",
+        ".srf",
+        ".srw",
+        ".x3f"
+      ]
+    }
+  },
+  "events": {
+    "subscribe": [
+      {
+        "type": "user.deleted",
+        "wake": true
+      },
+      "library.scan.finished"
+    ]
+  },
+  "data": {
+    "format": 1,
+    "backup": "library",
+    "uninstall": "ask",
+    "personal": true
+  }
+}
