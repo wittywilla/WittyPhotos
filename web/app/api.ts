@@ -9,6 +9,8 @@ export type Photo = { id: number; title: string; kind: 'photo' | 'video'; takenA
 export type PhotoDetail = Photo & {
   fileName: string; folder: string; sizeBytes: number; make: string; model: string; lens: string; exposure: string
   fNumber: number; iso: number; focalMm: number; lat?: number; lon?: number; alt: number
+  /** A short clip beside the picture: a live photo. */
+  live?: boolean
 }
 export type Month = { ym: number; count: number }
 export type Folder = { folder: string; count: number; coverId: number }

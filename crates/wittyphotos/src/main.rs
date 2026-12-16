@@ -25,6 +25,7 @@ mod albums;
 mod host;
 mod map;
 mod model;
+mod names;
 mod pages;
 mod photos;
 mod routes;

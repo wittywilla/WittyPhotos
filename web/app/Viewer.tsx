@@ -9,11 +9,12 @@ import * as api from './api'
 import { AddToAlbum } from './Albums'
 import { host, why } from './bridge'
 import { fmtSize, takenDate, takenTime } from './format'
+import { hold, isLive, motionAddress, planFor } from './motion'
 import { Pic, pics } from './Pic'
+import { SLIDE_SECONDS, nextInShow, slideDelay, toggleSlide } from './slideshow'
 import { toast } from './toast'
 import { IconClose, IconExternal, IconInfo, IconLeft, IconPause, IconPlay, IconPlus, IconRight } from './ui'
 
-const SLIDE_SECONDS = [2, 3, 5, 8, 15]
 
 export default function Viewer({ id, list, lib, me, onOpen, onClose, onChanged }: {
   id: number; list: api.Photo[]; lib: api.Library; me: api.Me; onOpen: (id: number) => void; onClose: () => void; onChanged: () => void
@@ -49,9 +50,24 @@ export default function Viewer({ id, list, lib, me, onOpen, onClose, onChanged }
   // Slideshow: a stopped one stays put; clips are skipped over.
   useEffect(() => {
     if (!slide) return
-    const t = setTimeout(() => { if (next) onOpen(next.id); else if (list.length) onOpen(list[0].id) }, slide * 1000)
+    const t = setTimeout(() => { const n = nextInShow(list, id); if (n !== null) onOpen(n) }, slideDelay(slide))
     return () => clearTimeout(t)
   }, [slide, id, next?.id]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  // A live photo's motion: inline and muted when the host gives the clip's address, else the app plays it.
+  const [clip, setClip] = useState<string | null>(null)
+  const [moving, setMoving] = useState(false)
+  const holder = useRef<ReturnType<typeof hold> | null>(null)
+  holder.current ??= hold(setMoving)
+  useEffect(() => {
+    setClip(null); setMoving(false)
+    if (!isLive(d)) return
+    let live = true
+    void motionAddress(id).then((a) => { if (live) setClip(a) })
+    return () => { live = false }
+  }, [id, d?.live]) // eslint-disable-line react-hooks/exhaustive-deps
+  const plan = planFor(d, clip)
+  const playMotion = () => { if (plan === 'inline') setMoving((m) => !m); else if (plan === 'app') void host().play(String(id)) }
 
   const zoomBy = (f: number) => setZoom((z) => { const n = Math.min(8, Math.max(1, z * f)); if (n === 1) setPan({ x: 0, y: 0 }); return n })
   const toggleFav = async () => {
@@ -78,7 +94,7 @@ export default function Viewer({ id, list, lib, me, onOpen, onClose, onChanged }
       case '-': zoomBy(1 / 1.5); break
       case 'i': setInfo((o) => !o); break
       case 'f': void toggleFav(); break
-      case ' ': case 'Enter': if (onStage) { e.preventDefault(); if (kind === 'video') void host().play(String(id)); else setSlide((s) => (s ? 0 : 5)) } break
+      case ' ': case 'Enter': if (onStage) { e.preventDefault(); if (kind === 'video') void host().play(String(id)); else setSlide(toggleSlide) } break
       case 'Escape': case 'GoBack': case 'BrowserBack': e.preventDefault(); e.stopPropagation(); onClose(); break
     }
   }
@@ -91,9 +107,10 @@ export default function Viewer({ id, list, lib, me, onOpen, onClose, onChanged }
       <div className="wp-stage" ref={stage} tabIndex={0} aria-label="Picture. Left and right step, OK starts a slideshow."
         onWheel={(e) => { if (kind === 'photo') zoomBy(e.deltaY < 0 ? 1.25 : 0.8) }}
         onDoubleClick={() => setZoom((z) => { if (z > 1) { setPan({ x: 0, y: 0 }); return 1 } return 2.5 })}
-        onPointerDown={(e) => { if (zoom > 1) { drag.current = { x: e.clientX, y: e.clientY, px: pan.x, py: pan.y }; (e.target as Element).setPointerCapture?.(e.pointerId) } }}
+        onPointerEnter={() => holder.current?.enter()} onPointerLeave={() => holder.current?.leave()}
+        onPointerDown={(e) => { holder.current?.press(); if (zoom > 1) { drag.current = { x: e.clientX, y: e.clientY, px: pan.x, py: pan.y }; (e.target as Element).setPointerCapture?.(e.pointerId) } }}
         onPointerMove={(e) => { if (drag.current) setPan({ x: drag.current.px + e.clientX - drag.current.x, y: drag.current.py + e.clientY - drag.current.y }) }}
-        onPointerUp={() => { drag.current = null }}
+        onPointerUp={() => { drag.current = null; holder.current?.release() }}
         onTouchStart={(e) => { swipe.current = e.touches.length === 1 ? e.touches[0].clientX : null }}
         onTouchEnd={(e) => {
           if (swipe.current === null || zoom > 1) return
@@ -112,6 +129,7 @@ export default function Viewer({ id, list, lib, me, onOpen, onClose, onChanged }
             {/* A sharp preview first, then the full picture. */}
             <Pic id={id} width={1280} className="wp-img under" near={0} style={{ visibility: loadedFull ? 'hidden' : 'visible' }} />
             <FullPicture id={id} alt={title || ''} onLoad={() => setLoadedFull(true)} />
+            {plan === 'inline' && moving && clip && <video className="wp-img" src={clip} autoPlay muted loop playsInline aria-hidden="true" />}
           </div>
         )}
         {prev && <button className="wp-nav prev" onClick={() => onOpen(prev.id)} aria-label="Previous picture"><IconLeft size={32} /></button>}
@@ -121,13 +139,15 @@ export default function Viewer({ id, list, lib, me, onOpen, onClose, onChanged }
         <button className="ibtn" onClick={onClose} aria-label="Close" title="Close (Esc)"><IconClose /></button>
         <div className="wp-v-title"><b>{title}</b>{d && <span>{takenDate(d.takenAt)}{d.takenAt > 0 ? `, ${takenTime(d.takenAt)}` : ''}</span>}</div>
         {me.canReact && <button className={'ibtn' + (d?.favorite ? ' on' : '')} onClick={() => void toggleFav()} aria-pressed={!!d?.favorite} aria-label="Favourite" title="Favourite (F)">{d?.favorite ? '♥' : '♡'}</button>}
+        {plan !== 'none' && <button className={'btn sm wp-live' + (moving ? ' primary' : '')} onClick={playMotion} aria-pressed={plan === 'inline' ? moving : undefined}
+          title={plan === 'inline' ? 'Live photo: hold the picture to play it' : 'Live photo: plays in the app'}>Live</button>}
         {me.canPost && <button className="ibtn" onClick={() => setAlbum(true)} aria-label="Add to album" title="Add to album"><IconPlus /></button>}
         <button className="ibtn" onClick={() => void host().navigate({ item: String(id) })} aria-label="Open in the app, to share it or show it on another device" title="Open in the app, to share it or show it on another device"><IconExternal /></button>
         <select className="select sm" value={slide} aria-label="Slideshow" onChange={(e) => setSlide(Number(e.target.value))}>
           <option value={0}>Slideshow</option>
           {SLIDE_SECONDS.map((s) => <option key={s} value={s}>{s} s per picture</option>)}
         </select>
-        <button className="ibtn" onClick={() => setSlide((s) => (s ? 0 : 5))} aria-label={slide ? 'Stop the slideshow' : 'Start the slideshow'}>{slide ? <IconPause /> : <IconPlay />}</button>
+        <button className="ibtn" onClick={() => setSlide(toggleSlide)} aria-label={slide ? 'Stop the slideshow' : 'Start the slideshow'}>{slide ? <IconPause /> : <IconPlay />}</button>
         <button className="ibtn" onClick={() => zoomBy(1.5)} aria-label="Zoom in" title="Zoom in (+)">＋</button>
         <button className="ibtn" onClick={() => zoomBy(1 / 1.5)} aria-label="Zoom out" title="Zoom out (-)">－</button>
         <button className={'ibtn' + (info ? ' on' : '')} onClick={() => setInfo(!info)} aria-pressed={info} aria-label="Details" title="Details (I)"><IconInfo /></button>

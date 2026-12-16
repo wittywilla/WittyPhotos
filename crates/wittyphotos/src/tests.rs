@@ -10,7 +10,7 @@ use crate::host::{Hosting, ItemInfo};
 use crate::map::{TILE_ORIGINS, online_map, valid_map_credit, valid_map_tiles};
 use crate::model::{Album, Fail, MapSource, Who};
 use crate::pages::{OUTLINE, Pages, Scans};
-use crate::photos::{BBox, Entry, Recent, clock_seconds, year_month};
+use crate::photos::{BBox, Entry, Recent, clock_seconds, entry_of, year_month};
 use crate::routes::{self, ROUTES, who_of};
 use crate::scan::{self, FileRef, Files};
 use crate::sources::{self, SOURCE_ALBUM, SOURCE_ALBUMS};
@@ -1060,7 +1060,7 @@ struct FakeFiles(HashMap<String, Vec<Vec<u8>>>);
 impl Files for FakeFiles {
     async fn files(&self, item: &str) -> Result<Vec<FileRef>, Fail> {
         let f = self.0.get(item).ok_or_else(Fail::not_found)?;
-        Ok(f.iter().enumerate().map(|(i, b)| FileRef { index: i as i64, size: b.len() as u64 }).collect())
+        Ok(f.iter().enumerate().map(|(i, b)| FileRef { index: i as i64, size: b.len() as u64, name: format!("IMG_{item}.jpg") }).collect())
     }
 
     async fn read(&self, item: &str, index: i64, start: u64, len: u64) -> Result<Vec<u8>, Fail> {
@@ -1177,4 +1177,82 @@ fn a_big_library_fits_the_memory_budget() {
     // list is copied once more as it grows (at most 3.2 MB beyond itself) with a map of folder names.
     let worst = 2 * cost + 4 * 1024 * 1024;
     assert!(worst < 20 * 1024 * 1024, "reading and keeping libraries costs {worst} bytes at most");
+}
+
+/// LIB-096: a picture with no date of its own is dated by its file name, as cameras and phones write it.
+#[test]
+fn dates_come_from_file_names() {
+    use crate::names::{date_from_name, is_motion_name};
+    for (name, want) in [
+        ("IMG_20230412_153045.jpg", "2023-04-12T15:30:45"),
+        ("2021-12-31 23.59.58.png", "2021-12-31T23:59:58"),
+        ("Screenshot_20190101-000102.jpg", "2019-01-01T00:01:02"),
+        ("holiday 2020-07-04.jpg", "2020-07-04T00:00:00"),
+        ("Trip/Day 1/PXL_20240229_101500.mp4", "2024-02-29T10:15:00"),
+    ] {
+        assert_eq!(date_from_name(name).as_deref(), Some(want), "{name}");
+    }
+    for name in ["DSC_0001.jpg", "12345678.jpg", "IMG_20231399.jpg", "IMG_20230230.jpg", "IMG_202304121.jpg", ""] {
+        assert_eq!(date_from_name(name), None, "{name} has no date");
+    }
+    assert!(is_motion_name("IMG_1.MOV") && is_motion_name("a.mp4") && !is_motion_name("a.jpg") && !is_motion_name("mov"));
+}
+
+/// LIB-096 and PHO-030: the dates and the live photos the module reads from what the server lists.
+#[test]
+fn entries_read_dates_and_live_photos() {
+    use witty::host::ItemFile;
+    let file = |name: &str| ItemFile { index: 0, name: name.into(), size: 10, mime: None };
+    let item = |kind: &str, files: Vec<ItemFile>| witty::host::Item {
+        id: "5".into(),
+        library: "1".into(),
+        kind: kind.into(),
+        files,
+        ..Default::default()
+    };
+    let e = entry_of(&item("photo", vec![file("Trip/IMG_20230412_153045.heic"), file("Trip/IMG_20230412_153045.MOV")])).unwrap();
+    assert!(e.live, "a clip beside the picture");
+    assert_eq!(e.taken, clock_seconds("2023-04-12T15:30:45").unwrap(), "dated by its name");
+    assert!(e.detail(false).live);
+    let plain = entry_of(&item("photo", vec![file("IMG_1.jpg")])).unwrap();
+    assert!(!plain.live && plain.taken == 0, "no clip, no date");
+    assert!(!entry_of(&item("video", vec![file("a.mp4"), file("b.mov")])).unwrap().live, "a clip is not a live photo");
+    let json = serde_json::to_value(plain.detail(false)).unwrap();
+    assert!(json.get("live").is_none(), "{json}");
+    assert_eq!(serde_json::to_value(e.detail(false)).unwrap()["live"], true);
+}
+
+/// LIB-095: what the scan says of a photo comes from the start of its files, never the whole.
+#[tokio::test]
+async fn describe_reads_headers_only() {
+    struct Big(std::sync::Mutex<Vec<u64>>);
+    impl Files for Big {
+        async fn files(&self, _: &str) -> Result<Vec<FileRef>, Fail> {
+            Ok(vec![FileRef { index: 0, size: 4 << 30, name: "IMG_20230412_153045.jpg".into() }])
+        }
+        async fn read(&self, _: &str, _: i64, start: u64, len: u64) -> Result<Vec<u8>, Fail> {
+            self.0.lock().unwrap().push(start + len);
+            Ok(b"not a picture".to_vec())
+        }
+        async fn stream(&self, _: &str, _: i64, _: u64, _: u64) -> Result<Body, Fail> {
+            Err(Fail::not_found())
+        }
+    }
+    let big = Big(Default::default());
+    let d = scan::describe(&big, &Describe { item: "1".into(), ..Describe::default() }).await.unwrap();
+    let reached = big.0.lock().unwrap().iter().copied().max().unwrap();
+    assert!(reached <= witty_photo_meta::HEAD_LIMIT as u64, "read {reached} bytes of a 4 GB file");
+    // No EXIF: the file's name dates it.
+    assert_eq!(d.fields["taken"], "2023-04-12T15:30:45", "{d:?}");
+    assert_eq!(d.year, Some(2023));
+    // A video's or RAW's claim and the grouping of a RAW beside its picture.
+    assert!(raw_ident("a.dng") && !raw_ident("a.mov") && !raw_ident("a.heic"));
+}
+
+/// LIB-096: a file that has EXIF keeps its EXIF date, whatever its name says.
+#[tokio::test]
+async fn exif_date_beats_the_name() {
+    let files = FakeFiles(HashMap::from([("20200101_000000".to_owned(), vec![jpeg_with_exif()])]));
+    let d = scan::describe(&files, &Describe { item: "20200101_000000".into(), ..Describe::default() }).await.unwrap();
+    assert_ne!(d.fields["taken"], "2020-01-01T00:00:00", "{d:?}");
 }

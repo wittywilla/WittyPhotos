@@ -60,6 +60,7 @@ const params = { library: '7' }
 const answers = {
   hello: () => ({ api: 7, module: 'wittyphotos', view, params, person: { name: 'Alex', admin: true }, platform: 'web', theme: { mode: 'dark', tokens: {} }, locale: 'en' }),
   call: async (p) => {
+    if (p.operation === 'addAlbumItems') window.__log.push(['addAlbumItems', p.path, p.body])
     const r = await fetch('/api/' + p.operation, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(p) })
     const j = await r.json()
     if (!r.ok) throw { code: -32000, message: j.message || 'failed', data: { code: 'failed', status: r.status } }
@@ -145,7 +146,7 @@ export function fixtures(module) {
         case 'listFolders': return json([{ folder: 'Trips', count: 8, coverId: 101 }, { folder: '', count: 4, coverId: 109 }])
         case 'getPhoto': {
           const p = find(path.id)
-          return p ? json({ ...p, fileName: `test-${p.id}.jpg`, folder: 'Trips', sizeBytes: 3_400_000, make: 'Test', model: 'Camera', lens: '', exposure: '1/250', fNumber: 2.8, iso: 200, focalMm: 35, alt: 0, ...(place(p, p.id - 101) && { lat: place(p, p.id - 101).lat, lon: place(p, p.id - 101).lon }) }) : json({ message: 'no such picture' }, 404)
+          return p ? json({ ...p, fileName: `test-${p.id}.jpg`, folder: 'Trips', sizeBytes: 3_400_000, make: 'Test', model: 'Camera', lens: '', exposure: '1/250', fNumber: 2.8, iso: 200, focalMm: 35, alt: 0, live: p.kind === 'photo', ...(place(p, p.id - 101) && { lat: place(p, p.id - 101).lat, lon: place(p, p.id - 101).lon }) }) : json({ message: 'no such picture' }, 404)
         }
         case 'setFavorite': { const p = find(path.id); p.favorite = !!b.on; return json({ favorite: p.favorite }) }
         case 'listAlbums': return json(albums)

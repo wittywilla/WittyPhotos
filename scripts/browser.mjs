@@ -163,6 +163,30 @@ try {
   const first = await title()
   await run("document.querySelector('.wp-viewer').dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }))", view)
   await until('the next picture shows', async () => ((await title()) ?? first) !== first)
+  // From the viewer a picture is added to an album, and "Open in the app" hands it to the app (to share it
+  // or show it on another device).
+  await run("document.querySelector('[aria-label=\"Add to album\"]').click()", view)
+  await until('the albums list', () => run("!![...document.querySelectorAll('.wp-pick button')].find((b) => /Holiday/.test(b.textContent))", view))
+  await run("[...document.querySelectorAll('.wp-pick button')].find((b) => /Holiday/.test(b.textContent)).click()", view)
+  await until('the album is asked to take it', async () => /addAlbumItems",\{"id":1\},\{"ids":\[\d+\]\}/.test(await hostLog()))
+  await until('the dialog closes', () => run("!document.querySelector('.wp-dialog')", view))
+  await run("document.querySelector('[aria-label^=\"Open in the app\"]').click()", view)
+  await until('the app is asked to open it', async () => /"navigate".*"item"/.test(await hostLog()))
+  // A live photo shows its badge; with no address for the clip from the bridge, the app plays it.
+  await until('the Live button shows', () => run("!!document.querySelector('.wp-live')", view))
+  const plays = async () => ((await hostLog()).match(/"play"/g) ?? []).length
+  const before = await plays()
+  await run("document.querySelector('.wp-live').click()", view)
+  await until('the app is asked to play the motion', async () => (await plays()) > before)
+  // The slideshow steps on by itself, after the seconds chosen, and stops when told to.
+  const pick = (v) => run(`(() => { const s = document.querySelector('select[aria-label=Slideshow]'); Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(s, '${v}'); s.dispatchEvent(new Event('change', { bubbles: true })) })()`, view)
+  const shown = await title()
+  await pick(2)
+  await until('the slideshow steps on', async () => (await title()) !== shown, 6000)
+  await pick(0)
+  const stopped = await title()
+  await new Promise((r) => setTimeout(r, 2600))
+  assert.equal(await title(), stopped, 'a stopped slideshow stays put')
   await run("document.querySelector('.wp-v-bar button').click()", view)
   await until('the viewer closes', () => run("!document.querySelector('.wp-viewer')", view))
   // A clip goes to the app's player, and the map tab goes to the map page.

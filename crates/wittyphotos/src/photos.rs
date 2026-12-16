@@ -7,6 +7,7 @@
 //! picture (a few bytes) for a short while, and answers from that. What the person may not see is
 //! never in it, because the server never lists it.
 
+use crate::names::{date_from_name, is_motion_name};
 use serde::Serialize;
 use serde_json::Value;
 use std::collections::{HashMap, HashSet};
@@ -96,6 +97,8 @@ pub struct Entry {
     pub title: String,
     /// A video, not a picture.
     pub video: bool,
+    /// A picture with a short clip beside it (a live photo).
+    pub live: bool,
     /// Seconds from [`clock_seconds`]; 0 when nothing says when.
     pub taken: i64,
     /// Its width, 0 when unknown.
@@ -138,6 +141,10 @@ pub fn entry_of(item: &Item) -> Option<Entry> {
     let library = item.library.parse::<i64>().ok().filter(|&n| n > 0)?;
     let taken = clock_seconds(&text(item, "taken"))
         .or_else(|| number(item, "takenUnix").map(|n| n as i64))
+        .or_else(|| {
+            let name = item.files.first()?.name.rsplit(['/', '\\']).next()?;
+            clock_seconds(&date_from_name(name)?)
+        })
         .or_else(|| item.added.map(|t| t.as_second()))
         .unwrap_or(0);
     let file = item.files.first();
@@ -148,11 +155,13 @@ pub fn entry_of(item: &Item) -> Option<Entry> {
         (Some(a), Some(o)) if a.abs() <= 90.0 && o.abs() <= 180.0 => (Some(a), Some(o)),
         _ => (None, None),
     };
+    let live = !video && item.files.iter().skip(1).any(|f| is_motion_name(&f.name));
     Some(Entry {
         id,
         library,
         title: item.title.clone(),
         video,
+        live,
         taken,
         width: number(item, "width").unwrap_or(0.0) as u32,
         height: number(item, "height").unwrap_or(0.0) as u32,
@@ -230,6 +239,9 @@ pub struct Detail {
     pub lon: Option<f64>,
     /// Metres above the sea.
     pub alt: f64,
+    /// A live photo: the clip beside it plays when asked.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub live: bool,
 }
 
 impl Entry {
@@ -264,6 +276,7 @@ impl Entry {
             lat: self.lat,
             lon: self.lon,
             alt: self.alt,
+            live: self.live,
         }
     }
 

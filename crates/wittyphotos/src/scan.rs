@@ -6,6 +6,8 @@
 //! path: it reads the start of an item's file through the host, which checks who may.
 
 use crate::model::Fail;
+use crate::names::date_from_name;
+use crate::photos::clock_seconds;
 use serde_json::{Map, Value, json};
 use std::future::Future;
 use witty::{
@@ -28,6 +30,8 @@ pub struct FileRef {
     pub index: i64,
     /// Its size in bytes.
     pub size: u64,
+    /// Its name, with the folders it is in.
+    pub name: String,
 }
 
 /// An item's files, read a part at a time.
@@ -62,7 +66,7 @@ impl CxFiles<'_> {
 impl Files for CxFiles<'_> {
     async fn files(&self, item: &str) -> Result<Vec<FileRef>, Fail> {
         let it = self.host().get_item(item).await.map_err(|p| Fail::from_host(&p))?;
-        Ok(it.files.iter().map(|f| FileRef { index: f.index, size: f.size.max(0) as u64 }).collect())
+        Ok(it.files.iter().map(|f| FileRef { index: f.index, size: f.size.max(0) as u64, name: f.name.clone() }).collect())
     }
 
     async fn read(&self, item: &str, index: i64, start: u64, len: u64) -> Result<Vec<u8>, Fail> {
@@ -151,8 +155,17 @@ pub async fn describe(files: &impl Files, r: &Describe) -> Result<Described, Fai
             break;
         }
     }
-    let fields = fields(info.as_ref(), size);
-    let year = info.as_ref().and_then(|i| i.taken).map(|t| i64::from(t.year));
+    let mut fields = fields(info.as_ref(), size);
+    let mut year = info.as_ref().and_then(|i| i.taken).map(|t| i64::from(t.year));
+    // No date in the picture: the one in its name, when it has one.
+    if !fields.contains_key("taken") {
+        let clock = list.first().and_then(|f| date_from_name(f.name.rsplit(['/', '\\']).next().unwrap_or_default()));
+        if let Some((clock, unix)) = clock.and_then(|c| Some((c.clone(), clock_seconds(&c)?))) {
+            year = clock.get(..4).and_then(|y| y.parse().ok());
+            fields.insert("taken".into(), json!(clock));
+            fields.insert("takenUnix".into(), json!(unix));
+        }
+    }
     Ok(Described { title: None, year, fields: fields.into_iter().collect() })
 }
 
