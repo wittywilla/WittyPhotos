@@ -187,6 +187,11 @@ impl<H: Hosting> Pages<'_, H> {
     /// What a library holds for this person: read from the server, or what was read lately.
     async fn catalogue(&self, ask: &Ask) -> Result<Arc<Catalogue>, Fail> {
         self.open_library(ask.library).await?;
+        if let Some(c) = self.recent.get(self.who.id, ask.library).filter(|_| ask.search.is_empty()) {
+            return Ok(c);
+        }
+        // One library is read at a time, and room is made for it first.
+        let _turn = self.recent.turn().await;
         if !ask.search.is_empty() {
             return Ok(Arc::new(self.host.read_library(ask.library, &ask.search).await?));
         }

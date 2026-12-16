@@ -20,8 +20,15 @@ pub const MOST_PICTURES: usize = 200_000;
 /// How long what was read of a library stays good.
 pub const FRESH: Duration = Duration::from_secs(30);
 
-/// How many libraries (for each person) are kept at once.
-const KEPT: usize = 4;
+/// How many libraries (for each person) are kept at once. With [`MOST_PICTURES`] of
+/// [`BYTES_PER_PICTURE`] each, two cost at most 9.6 MB, and one more being read at most 9.5 MB.
+const KEPT: usize = 2;
+
+/// What the timeline keeps of one picture, in bytes.
+pub const BYTES_PER_PICTURE: usize = std::mem::size_of::<Slim>();
+
+/// The most distinct folders of a library told apart: pictures of more are put under "Other folders".
+pub const MOST_FOLDERS: usize = 20_000;
 
 /// The most one page of the timeline may hold.
 pub const MOST_PER_PAGE: usize = 500;
@@ -275,15 +282,17 @@ pub fn words(q: &str) -> Vec<String> {
 const VIDEO: u8 = 1;
 const PLACED: u8 = 2;
 
+const OTHER_FOLDERS: &str = "Other folders";
+
 /// What the timeline keeps of a picture.
 #[derive(Debug, Clone, Copy)]
 struct Slim {
-    id: i64,
+    id: u32,
+    folder: u16,
+    flags: u8,
     taken: i64,
-    folder: u32,
     lat: f32,
     lon: f32,
-    flags: u8,
 }
 
 /// A library as the person sees it, newest first.
@@ -298,7 +307,7 @@ pub struct Catalogue {
 pub struct Builder {
     pics: Vec<Slim>,
     folders: Vec<String>,
-    at: HashMap<String, u32>,
+    at: HashMap<String, u16>,
     cut: bool,
 }
 
@@ -314,25 +323,41 @@ impl Builder {
             self.cut = true;
             return;
         }
+        // An id past 32 bits is not one a server hands out; such a picture is left out, and said so.
+        let Ok(id) = u32::try_from(e.id) else {
+            self.cut = true;
+            return;
+        };
         let folder = match self.at.get(&e.folder) {
             Some(&i) => i,
-            None => {
-                let i = self.folders.len() as u32;
+            None if self.folders.len() < MOST_FOLDERS => {
+                let i = self.folders.len() as u16;
                 self.folders.push(e.folder.clone());
                 self.at.insert(e.folder.clone(), i);
                 i
             }
+            None => match self.at.get(OTHER_FOLDERS) {
+                Some(&i) => i,
+                None => {
+                    let i = self.folders.len() as u16;
+                    self.folders.push(OTHER_FOLDERS.to_owned());
+                    self.at.insert(OTHER_FOLDERS.to_owned(), i);
+                    i
+                }
+            },
         };
         let (lat, lon, placed) = match (e.lat, e.lon) {
             (Some(a), Some(o)) => (a as f32, o as f32, PLACED),
             _ => (0.0, 0.0, 0),
         };
-        self.pics.push(Slim { id: e.id, taken: e.taken, folder, lat, lon, flags: placed | if e.video { VIDEO } else { 0 } });
+        self.pics.push(Slim { id, taken: e.taken, folder, lat, lon, flags: placed | if e.video { VIDEO } else { 0 } });
     }
 
     /// The library, newest first. A picture with no date comes last.
     pub fn finish(mut self) -> Catalogue {
         let key = |p: &Slim| (p.taken > 0, p.taken, p.id);
+        self.pics.shrink_to_fit();
+        self.folders.shrink_to_fit();
         self.pics.sort_unstable_by_key(|p| std::cmp::Reverse(key(p)));
         if self.cut {
             tracing::warn!(cat = "library", most = MOST_PICTURES, "a library has more pictures than the timeline reads");
@@ -388,11 +413,18 @@ impl BBox {
 }
 
 impl Catalogue {
+    /// What it costs in memory, in bytes: the pictures at their capacity, and the folder names.
+    pub fn bytes(&self) -> usize {
+        self.pics.capacity() * BYTES_PER_PICTURE
+            + self.folders.capacity() * std::mem::size_of::<String>()
+            + self.folders.iter().map(String::capacity).sum::<usize>()
+    }
+
     fn pick<'a>(&'a self, f: &'a Filter) -> impl Iterator<Item = &'a Slim> + 'a {
         let folder = f.folder.as_ref().map(|name| self.folders.iter().position(|x| x == name).map(|i| i as u32));
         self.pics.iter().filter(move |p| {
-            f.only.as_ref().is_none_or(|s| s.contains(&p.id))
-                && folder.is_none_or(|i| i == Some(p.folder))
+            f.only.as_ref().is_none_or(|s| s.contains(&i64::from(p.id)))
+                && folder.is_none_or(|i| i == Some(u32::from(p.folder)))
                 && f.month.is_none_or(|m| year_month(p.taken) == m)
                 && f.bbox.is_none_or(|b| p.flags & PLACED != 0 && b.holds(deg(p.lat), deg(p.lon)))
         })
@@ -415,7 +447,7 @@ impl Catalogue {
     pub fn page(&self, f: &Filter, from: usize, limit: usize) -> (Vec<i64>, Option<usize>) {
         let limit = limit.clamp(1, MOST_PER_PAGE);
         let mut it = self.pick(f).skip(from);
-        let ids: Vec<i64> = it.by_ref().take(limit).map(|p| p.id).collect();
+        let ids: Vec<i64> = it.by_ref().take(limit).map(|p| i64::from(p.id)).collect();
         let more = it.next().is_some();
         let next = more.then_some(from + ids.len());
         (ids, next)
@@ -429,7 +461,7 @@ impl Catalogue {
             let r = rows[p.folder as usize].get_or_insert_with(|| FolderRow {
                 folder: self.folders[p.folder as usize].clone(),
                 count: 0,
-                cover_id: p.id,
+                cover_id: i64::from(p.id),
             });
             r.count += 1;
         }
@@ -465,7 +497,7 @@ impl Catalogue {
                 lat: 0.0,
                 lon: 0.0,
                 count: 0,
-                cover_id: p.id,
+                cover_id: i64::from(p.id),
                 south: la,
                 west: lo,
                 north: la,
@@ -567,6 +599,8 @@ type Kept = (i64, i64, Instant, Arc<Catalogue>);
 #[derive(Default)]
 pub struct Recent {
     kept: Mutex<Vec<Kept>>,
+    /// One library is read at a time, so reading never costs more than one more catalogue.
+    reading: tokio::sync::Mutex<()>,
 }
 
 impl Recent {
@@ -577,10 +611,23 @@ impl Recent {
         kept.iter().find(|k| k.0 == person && k.1 == library).map(|k| k.3.clone())
     }
 
+    /// Waits for a turn to read a library. Hold it while reading, and the least recent library
+    /// kept is let go first when the cache is full, so the memory stays within its budget.
+    pub async fn turn(&self) -> tokio::sync::MutexGuard<'_, ()> {
+        let g = self.reading.lock().await;
+        let mut kept = self.kept.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        kept.retain(|k| k.2.elapsed() < FRESH);
+        while kept.len() >= KEPT {
+            kept.remove(0);
+        }
+        g
+    }
+
     /// Keeps what was read.
     pub fn put(&self, person: i64, library: i64, c: Arc<Catalogue>) {
         let mut kept = self.kept.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
         kept.retain(|k| !(k.0 == person && k.1 == library) && k.2.elapsed() < FRESH);
+        tracing::debug!(cat = "library", library, bytes = c.bytes(), "a library is kept");
         kept.push((person, library, Instant::now(), c));
         while kept.len() > KEPT {
             kept.remove(0);

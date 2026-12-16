@@ -1147,3 +1147,34 @@ fn problems_carry_the_old_words() {
     assert_eq!(r.status().as_u16(), 409);
     assert_eq!(r.headers()["content-type"], "application/problem+json");
 }
+
+/// The most a library costs in memory is known, and fits the budget (witty.json allows the process 32 MB):
+/// 200000 pictures in 30000 folders (more than the 20000 told apart) stay under 12 MB, however
+/// long the titles and file names are, because the index keeps none of them.
+#[test]
+fn a_big_library_fits_the_memory_budget() {
+    use crate::photos::{Builder, Filter, MOST_FOLDERS, MOST_PICTURES};
+    const { assert!(MOST_PICTURES == 200_000 && crate::photos::BYTES_PER_PICTURE <= 24) };
+    let mut b = Builder::default();
+    for id in 1..=(MOST_PICTURES as i64 + 50) {
+        let mut e = entry(id, 1);
+        e.title = format!("A long title of a picture, {id}, with words in it to make it heavy");
+        e.file_name = format!("{}/{}.jpg", "x".repeat(60), id);
+        e.folder = format!("Pictures/2020/Trip number {}", id % 30_000);
+        (e.taken, e.lat, e.lon) = (1_500_000_000 + id * 37, Some(1.0), Some(2.0));
+        b.add(&e);
+    }
+    let c = b.finish();
+    let cost = c.bytes();
+    eprintln!("200000 pictures: {cost} bytes");
+    assert!(cost < 12 * 1024 * 1024, "a library of {MOST_PICTURES} pictures costs {cost} bytes");
+    // The overflow of folders is one more, not lost.
+    let rows = c.folders(&Filter::default());
+    assert_eq!(rows.len(), MOST_FOLDERS + 1);
+    assert!(rows.iter().any(|r| r.folder == "Other folders"));
+    assert_eq!(rows.iter().map(|r| r.count).sum::<usize>(), MOST_PICTURES);
+    // The worst moment: one library kept (room is made before a read), and one being read, whose
+    // list is copied once more as it grows (at most 3.2 MB beyond itself) with a map of folder names.
+    let worst = 2 * cost + 4 * 1024 * 1024;
+    assert!(worst < 20 * 1024 * 1024, "reading and keeping libraries costs {worst} bytes at most");
+}
