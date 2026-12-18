@@ -522,7 +522,11 @@ async fn events_forget() {
     ta.state.heard("user.deleted", &json!({"user": 2})).unwrap();
     ta.state.heard("something.else", &json!({"user": 3})).unwrap();
     ta.state.heard("library.removed", &json!({"library": "1", "kind": "movies"})).unwrap();
-    assert_eq!(ta.state.db().unwrap().count("SELECT COUNT(*) FROM albums WHERE library_id = 1"), 1, "a library of another kind is not ours");
+    assert_eq!(
+        ta.state.db().unwrap().count("SELECT COUNT(*) FROM albums WHERE library_id = 1"),
+        1,
+        "a library of another kind is not ours"
+    );
     ta.state.heard("library.removed", &json!({"library": "nonsense", "kind": "photos"})).unwrap();
     ta.state.heard("library.removed", &json!({"kind": "photos"})).unwrap();
     assert_eq!(ta.state.db().unwrap().count("SELECT COUNT(*) FROM albums"), 2, "no library named, nothing forgotten");
@@ -1147,10 +1151,7 @@ async fn exif_and_preview_keep_their_errors() {
 #[tokio::test]
 async fn original_is_passed_on_and_capped() {
     use http_body_util::BodyExt;
-    let files = FakeFiles(HashMap::from([
-        ("1".to_owned(), vec![jpeg_with_exif(), b"the clip".to_vec()]),
-        ("2".to_owned(), vec![vec![]]),
-    ]));
+    let files = FakeFiles(HashMap::from([("1".to_owned(), vec![jpeg_with_exif(), b"the clip".to_vec()]), ("2".to_owned(), vec![vec![]])]));
     let o = scan::original(&files, "1").await.unwrap();
     assert_eq!(o.len, jpeg_with_exif().len() as u64, "the first file");
     assert_eq!(o.body.collect().await.unwrap().to_bytes().to_vec(), jpeg_with_exif(), "every byte, as it is");

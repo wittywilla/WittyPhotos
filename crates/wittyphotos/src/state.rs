@@ -111,7 +111,9 @@ impl State {
         if kind == witty::events::LIBRARY_REMOVED {
             // The library's number is text on the Host API; the albums keep it as a number.
             let library = data.get("library").and_then(Value::as_str).and_then(|l| l.parse::<i64>().ok()).filter(|&n| n > 0);
-            if let Some(library) = library.filter(|_| data.get("kind").and_then(Value::as_str).is_none_or(|k| k == crate::host::LIBRARY_KIND)) {
+            if let Some(library) =
+                library.filter(|_| data.get("kind").and_then(Value::as_str).is_none_or(|k| k == crate::host::LIBRARY_KIND))
+            {
                 self.db()?.forget_library(library)?;
                 tracing::info!(cat = "library", library, "a library's albums went with it");
             }

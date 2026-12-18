@@ -137,7 +137,13 @@ pub fn identify(r: &Identify) -> Identified {
     }
     let (whole, name) = stem(&r.path);
     // Beside a picture of the same name it is one item.
-    Identified { claim: true, kind: Some(PHOTO_KIND.into()), title: Some(name.to_owned()), group: Some(whole.to_owned()), ..Identified::default() }
+    Identified {
+        claim: true,
+        kind: Some(PHOTO_KIND.into()),
+        title: Some(name.to_owned()),
+        group: Some(whole.to_owned()),
+        ..Identified::default()
+    }
 }
 
 /// What an item says about itself, from its EXIF and the start of its files.
