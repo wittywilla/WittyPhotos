@@ -125,7 +125,7 @@ export default function Viewer({ id, list, lib, me, onOpen, onClose, onChanged }
       case '-': zoomBy(1 / 1.5); break
       case 'i': setInfo((o) => !o); break
       case 'f': void toggleFav(); break
-      case ' ': case 'Enter': if (onStage) { e.preventDefault(); if (kind === 'video') void host().play(String(id)); else setSlide(toggleSlide) } break
+      case ' ': case 'Enter': if (onStage) { e.preventDefault(); if (kind === 'video') void host().play({ item: String(id) }); else setSlide(toggleSlide) } break
       case 'Escape': case 'GoBack': case 'BrowserBack': e.preventDefault(); e.stopPropagation(); onClose(); break
     }
   }
@@ -152,7 +152,7 @@ export default function Viewer({ id, list, lib, me, onOpen, onClose, onChanged }
         {kind === 'video' && (
           <div className="wp-video">
             <Pic id={id} width={1280} className="wp-img" near={0} />
-            <button className="btn primary wp-playbtn" onClick={() => void host().play(String(id))}><IconPlay size={20} /> Play</button>
+            <button className="btn primary wp-playbtn" onClick={() => void host().play({ item: String(id) })}><IconPlay size={20} /> Play</button>
           </div>
         )}
         {kind === 'photo' && (
