@@ -74,7 +74,7 @@ pub fn who(cx: &Cx) -> Result<Who, Fail> {
 /// [`who`], for a person the host named.
 pub fn who_of(person: Option<&witty::module::Person>) -> Result<Who, Fail> {
     let p = person.ok_or_else(|| Fail::new(401, "PHOTOS401", "sign in first"))?;
-    Ok(Who { id: p.id, name: p.name.clone(), admin: p.admin, kind: p.profile.clone().unwrap_or_default(), limited: !p.limits.is_empty() })
+    Ok(Who { id: p.id, name: p.name.clone(), admin: p.admin, kind: p.profile.clone().unwrap_or_default(), limited: p.limited })
 }
 
 /// An answer in JSON that nobody keeps.

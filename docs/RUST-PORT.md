@@ -151,7 +151,7 @@ What the Host API could not answer, and what was done instead.
 - **Memory.** A library's index is 24 bytes a picture (id, folder, flags, taken, place; no titles, which are fetched for the page shown): 5.9 MB for 200000 pictures in 20000 folders (`a_big_library_fits_the_memory_budget` asserts under 12 MB). At most two indexes are kept, one library is read at a time and room is made first, so the worst case is about 17 MB for the indexes against the 32 MB limit. More than 20000 folders are told apart as "Other folders"; an item number past 32 bits is left out.
 - **A library's top folder** is read as the part of the first file's name before the last `/`.
 - **The map's pins** group in a grid in Mercator space (at most 300 groups) and the fit to all pictures does not know the antimeridian.
-- **Profile and limits.** The kind of profile (`adult`, `kids`, `guest`) is read from the person's `profile`; "limited" is any limit on the person. If the host sends other names, `can_post` needs the new names.
+- **Profile and limits.** The kind of profile (`adult`, `kids`, `guest`) is read from the person's `profile`; "limited" is the host's `limited` flag. If the host sends other names, `can_post` needs the new names.
 - **Account names** need the `users.read` permission (asked, with a reason).
 - **Per-person settings.** The map's outline choice is the person's `mapOutline` setting (it was kept per device).
 - **RAW previews** go through `media.read` with range reads, not a local path; the module holds at most the preview's start in memory and streams the rest.

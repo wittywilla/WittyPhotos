@@ -172,7 +172,8 @@ impl P {
             name: format!("person {}", self.id),
             admin: self.admin,
             profile: Some(self.kind.to_owned()).filter(|k| !k.is_empty()),
-            limits: if self.limited { vec!["age".into()] } else { vec![] },
+            limits: vec![],
+            limited: self.limited,
         })
     }
 }
@@ -727,7 +728,7 @@ fn entries_read_what_the_server_says() {
         library: "2".into(),
         kind: "photo".into(),
         title: "Beach".into(),
-        files: vec![ItemFile { index: 0, name: "Trip/Day1/IMG_7.NEF".into(), size: 99, mime: None }],
+        files: vec![ItemFile { index: 0, name: "Trip/Day1/IMG_7.NEF".into(), size: 99, mime: None, path: "Trip/Day1/IMG_7.NEF".into() }],
         fields: fields(&[
             ("wittyphotos.taken", json!("2021-03-10T09:00:00")),
             ("wittyphotos.latitude", json!(48.5)),
@@ -1245,7 +1246,7 @@ fn dates_come_from_file_names() {
 #[test]
 fn entries_read_dates_and_live_photos() {
     use witty::host::ItemFile;
-    let file = |name: &str| ItemFile { index: 0, name: name.into(), size: 10, mime: None };
+    let file = |name: &str| ItemFile { index: 0, name: name.into(), size: 10, mime: None, path: name.into() };
     let item = |kind: &str, files: Vec<ItemFile>| witty::host::Item {
         id: "5".into(),
         library: "1".into(),
