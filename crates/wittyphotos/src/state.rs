@@ -7,7 +7,6 @@
 use crate::model::Fail;
 use crate::store::Db;
 use serde_json::Value;
-use std::collections::HashSet;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
@@ -99,7 +98,8 @@ impl State {
         }
     }
 
-    /// An event of the server's: an account that goes takes its albums with it.
+    /// An event of the server's: an account that goes takes its albums with it, and so does a
+    /// photo library an administrator removes.
     pub fn heard(&self, kind: &str, data: &Value) -> Result<(), Fail> {
         let number = |k: &str| data.get(k).and_then(Value::as_i64).filter(|&n| n > 0);
         if kind == witty::events::USER_DELETED
@@ -108,15 +108,13 @@ impl State {
             self.db()?.forget_user(user)?;
             tracing::info!(cat = "library", user, "an account's albums went with it");
         }
-        Ok(())
-    }
-
-    /// The albums of libraries the server no longer has go too.
-    pub fn forget_gone(&self, have: &HashSet<i64>) -> Result<(), Fail> {
-        let db = self.db()?;
-        for library in db.libraries()? {
-            if !have.contains(&library) {
-                db.forget_library(library)?;
+        if kind == witty::events::LIBRARY_REMOVED {
+            // The library's number is text on the Host API; the albums keep it as a number.
+            let library = data.get("library").and_then(Value::as_str).and_then(|l| l.parse::<i64>().ok()).filter(|&n| n > 0);
+            if let Some(library) =
+                library.filter(|_| data.get("kind").and_then(Value::as_str).is_none_or(|k| k == crate::host::LIBRARY_KIND))
+            {
+                self.db()?.forget_library(library)?;
                 tracing::info!(cat = "library", library, "a library's albums went with it");
             }
         }

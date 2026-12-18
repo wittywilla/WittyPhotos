@@ -150,6 +150,7 @@ impl<H: Hosting> Albums<'_, H> {
                 if al.cover != 0 && vis.contains_key(&al.cover) {
                     v.cover_id = al.cover;
                 }
+                v.cover_poster = vis.get(&v.cover_id).and_then(|i| i.poster.clone());
                 v
             })
             .collect())

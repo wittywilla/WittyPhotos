@@ -189,6 +189,66 @@
           ]
         }
       ]
+    },
+    {
+      "id": "wittyphotos-admin",
+      "kind": "custom",
+      "title": "Photo libraries",
+      "icon": "photo",
+      "description": "For administrators: each photo library's scan, as the server shows it (how far it has got, and Scan for changes and Full rescan), then a way to the Photos page. Everyone else sees what it is and a way to Photos, and the scans say only administrators can start them.",
+      "scope": "wittyphotos",
+      "sections": [
+        {
+          "id": "about",
+          "component": "Text",
+          "props": {
+            "role": "body",
+            "text": "Photo libraries are scanned by the server. After you add pictures to a library's folders, scan it here to see them in Photos. The online map's address and credit are in this module's settings."
+          }
+        },
+        {
+          "id": "scan",
+          "component": "List",
+          "props": {
+            "title": "{each}",
+            "empty": "message",
+            "emptyText": "Only administrators can scan a library."
+          },
+          "source": {
+            "item": "$each",
+            "type": "libraryScan"
+          },
+          "repeat": {
+            "over": "libraries",
+            "kinds": [
+              "photos"
+            ]
+          }
+        },
+        {
+          "id": "none",
+          "component": "Text",
+          "props": {
+            "role": "caption",
+            "text": "There is no photo library yet. An administrator adds one in the server's library settings."
+          },
+          "when": {
+            "not": {
+              "hasLibrary": "photos"
+            }
+          }
+        },
+        {
+          "id": "open",
+          "component": "Button",
+          "props": {
+            "label": "Open Photos",
+            "icon": "photo",
+            "variant": "secondary",
+            "to": "/page/wittyphotos"
+          }
+        }
+      ]
     }
   ],
   "presets": [
@@ -276,6 +336,21 @@
       },
       "placement": {
         "phone": "more"
+      }
+    },
+    {
+      "id": "wittyphotos-admin",
+      "label": "Photo libraries",
+      "icon": "library",
+      "type": "page",
+      "page": "wittyphotos-admin",
+      "when": {
+        "admin": true,
+        "hasLibrary": "photos"
+      },
+      "placement": {
+        "phone": "more",
+        "tv": "hidden"
       }
     }
   ]

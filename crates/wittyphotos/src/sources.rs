@@ -38,9 +38,14 @@ pub fn ref_param(req: &SourceRequest, name: &str) -> i64 {
     }
 }
 
-fn photo_images(id: i64) -> Value {
-    let pic = format!("/api/items/{id}/image?w=480");
-    json!({"square": pic, "poster": pic, "backdrop": pic})
+/// A library item's pictures for a card: the server's own picture of it, named by its id. The
+/// address has no size: the app that draws it adds the width it needs.
+pub fn picture_url(picture: &str) -> String {
+    format!("/api/v2/pictures/{picture}")
+}
+
+fn photo_images(picture: &str) -> Value {
+    json!({"poster": {"url": picture_url(picture)}})
 }
 
 /// "1 picture", "2 pictures".
@@ -99,8 +104,8 @@ pub async fn answer<H: Hosting>(
                     ("icon", json!("collection")),
                     ("route", json!(format!("/page/{PAGE_ALBUM}?item={}&name={}", v.id, query_escape(&v.name)))),
                 ]);
-                if v.cover_id != 0 {
-                    r.insert("images".into(), photo_images(v.cover_id));
+                if let Some(picture) = v.cover_poster.as_deref() {
+                    r.insert("images".into(), photo_images(picture));
                 }
                 rows.push(r);
             }
@@ -118,14 +123,18 @@ pub async fn answer<H: Hosting>(
             let rows = page
                 .iter()
                 .map(|id| {
-                    let title = titles.get(id).map(|t| t.title.clone()).unwrap_or_default();
-                    row(vec![
+                    let info = titles.get(id);
+                    let title = info.map(|t| t.title.clone()).unwrap_or_default();
+                    let mut r = row(vec![
                         ("id", json!(id.to_string())),
                         ("kind", json!("photo")),
                         ("title", json!(title)),
                         ("route", json!(format!("/item/{id}"))),
-                        ("images", photo_images(*id)),
-                    ])
+                    ]);
+                    if let Some(picture) = info.and_then(|t| t.poster.as_deref()) {
+                        r.insert("images".into(), photo_images(picture));
+                    }
+                    r
                 })
                 .collect();
             let more = start + page.len() < total;

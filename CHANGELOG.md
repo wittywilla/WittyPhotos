@@ -5,6 +5,8 @@ What changed in WittyPhotos, newest first. What changed before it had a reposito
 
 ## 0.8.0-alpha
 
+Built on the SDK at revision `ac2013e`: pictures are drawn from the host's picture ids, the pages use the bridge's picture kinds, `play`, `navigate` and `back` as it documents them, and a removed photo library's albums are forgotten when the host says `library.removed`. The viewer can save the original file (up to 64 MB, through a module route and the bridge's `save`) and show the picture on another device (`cast`). Administrators get a Photo libraries page with the server's scan rows for each photo library. The map's settings are grouped. `docs/plans/parity/wittyphotos.md` lists every row with its test.
+
 The photo pages are web views of module API 7: the timeline with the viewer and albums, and the photo map, served from the module's own routes. A picture with no date of its own is dated by its file name, a live photo shows a Live button and plays its clip on the picture (muted and looping, on press and hold or hover, from the address the host's bridge gives), and the slideshow and adding to an album from the viewer are tested. Favourites belong to the module, the map outline is a per-person setting, and map tile hosts are limited to a listed set.
 
 ## 0.7.0-alpha

@@ -10,11 +10,12 @@ import * as api from './api'
 import { AddToAlbum } from './Albums'
 import { host, why } from './bridge'
 import { fmtSize, takenDate, takenTime } from './format'
+import { TOO_LARGE, canSave, saveOriginal } from './original'
 import { hold, isLive, motionAddress, planFor } from './motion'
 import { Pic, pics } from './Pic'
 import { SLIDE_SECONDS, nextInShow, slideDelay, toggleSlide } from './slideshow'
 import { toast } from './toast'
-import { IconClose, IconExternal, IconInfo, IconLeft, IconPause, IconPlay, IconPlus, IconRight } from './ui'
+import { IconCast, IconClose, IconDownload, IconExternal, IconInfo, IconLeft, IconPause, IconPlay, IconPlus, IconRight } from './ui'
 
 
 export default function Viewer({ id, list, lib, me, onOpen, onClose, onChanged }: {
@@ -44,7 +45,7 @@ export default function Viewer({ id, list, lib, me, onOpen, onClose, onChanged }
 
   // Having the next picture ready makes stepping feel instant.
   useEffect(() => {
-    for (const p of [next, prev]) if (p?.kind === 'photo') void pics.url(p.id, 1280, 'thumb').then((u) => { new Image().src = u }).catch(() => {})
+    for (const p of [next, prev]) if (p?.kind === 'photo') void pics.url(p.id, 1280, 'thumbnail').then((u) => { new Image().src = u }).catch(() => {})
   }, [next?.id, prev?.id]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const kind = d?.kind ?? here?.kind
@@ -88,6 +89,24 @@ export default function Viewer({ id, list, lib, me, onOpen, onClose, onChanged }
     setD({ ...d, favorite: on })
     try { await api.setFavorite(d.id, on); onChanged() } catch { setD((x) => (x ? { ...x, favorite: !on } : x)); toast("Couldn't save that", 'error') }
   }
+  // Save original: the file as the library holds it, through the bridge's save (a view can't download).
+  const [saving, setSaving] = useState(false)
+  const save = async () => {
+    if (!d || saving) return
+    setSaving(true)
+    try {
+      const r = await saveOriginal(d, { original: api.original, save: (f) => host().save(f) })
+      if (r === 'saved') toast('Saved', 'success')
+      else if (r === 'large') toast(TOO_LARGE, 'warning')
+    } catch (e) { toast(why(e), 'error') } finally { setSaving(false) }
+  }
+  // Show it on another device: the app's own picker of the devices that can show it.
+  const cast = async () => {
+    try {
+      const r = await host().cast({ item: String(id) })
+      if ('device' in r) toast(`Showing on ${r.device.name}`, 'success')
+    } catch (e) { toast(why(e), 'error') }
+  }
   const onKey = (e: React.KeyboardEvent) => {
     if ((e.target as HTMLElement).closest('.wp-dialog, .wp-info, input, select, textarea')) return
     const onStage = e.target === stage.current
@@ -106,7 +125,7 @@ export default function Viewer({ id, list, lib, me, onOpen, onClose, onChanged }
       case '-': zoomBy(1 / 1.5); break
       case 'i': setInfo((o) => !o); break
       case 'f': void toggleFav(); break
-      case ' ': case 'Enter': if (onStage) { e.preventDefault(); if (kind === 'video') void host().play(String(id)); else setSlide(toggleSlide) } break
+      case ' ': case 'Enter': if (onStage) { e.preventDefault(); if (kind === 'video') void host().play({ item: String(id) }); else setSlide(toggleSlide) } break
       case 'Escape': case 'GoBack': case 'BrowserBack': e.preventDefault(); e.stopPropagation(); onClose(); break
     }
   }
@@ -133,7 +152,7 @@ export default function Viewer({ id, list, lib, me, onOpen, onClose, onChanged }
         {kind === 'video' && (
           <div className="wp-video">
             <Pic id={id} width={1280} className="wp-img" near={0} />
-            <button className="btn primary wp-playbtn" onClick={() => void host().play(String(id))}><IconPlay size={20} /> Play</button>
+            <button className="btn primary wp-playbtn" onClick={() => void host().play({ item: String(id) })}><IconPlay size={20} /> Play</button>
           </div>
         )}
         {kind === 'photo' && (
@@ -157,7 +176,9 @@ export default function Viewer({ id, list, lib, me, onOpen, onClose, onChanged }
           onPointerLeave={() => buttonHolder.current?.release()} onPointerCancel={() => buttonHolder.current?.release()}
           title="Live photo: hold the picture or this button to play it">Live</button>}
         {me.canPost && <button className="ibtn" onClick={() => setAlbum(true)} aria-label="Add to album" title="Add to album"><IconPlus /></button>}
-        <button className="ibtn" onClick={() => void host().navigate({ item: String(id) })} aria-label="Open in the app, to share it or show it on another device" title="Open in the app, to share it or show it on another device"><IconExternal /></button>
+        {kind === 'photo' && d && <button className="ibtn" disabled={saving} onClick={() => void save()} aria-label="Save original" title={canSave(d.sizeBytes) ? 'Save original' : 'Save original: ' + TOO_LARGE}><IconDownload /></button>}
+        <button className="ibtn" onClick={() => void cast()} aria-label="Show on another device" title="Show on another device"><IconCast /></button>
+        <button className="ibtn" onClick={() => void host().navigate({ page: 'detail', params: { item: String(id) } })} aria-label="Open in the app, to share it" title="Open in the app, to share it"><IconExternal /></button>
         <select className="select sm" value={slide} aria-label="Slideshow" onChange={(e) => setSlide(Number(e.target.value))}>
           <option value={0}>Slideshow</option>
           {SLIDE_SECONDS.map((s) => <option key={s} value={s}>{s} s per picture</option>)}
@@ -180,11 +201,11 @@ function FullPicture({ id, alt, onLoad }: { id: number; alt: string; onLoad: () 
   useEffect(() => {
     tried.current = false
     let live = true
-    void pics.url(id, 4096, 'primary').then((u) => { if (live) setSrc(u) }).catch(() => {})
+    void pics.url(id, 4096, 'poster').then((u) => { if (live) setSrc(u) }).catch(() => {})
     return () => { live = false }
   }, [id])
   return src ? <img className="wp-img" src={src} alt={alt} draggable={false} onLoad={onLoad}
-    onError={() => { if (!tried.current) { tried.current = true; void pics.url(id, 4096, 'primary', true).then(setSrc).catch(() => {}) } }} /> : null
+    onError={() => { if (!tried.current) { tried.current = true; void pics.url(id, 4096, 'poster', true).then(setSrc).catch(() => {}) } }} /> : null
 }
 
 /** What the picture says about itself, as a list. */

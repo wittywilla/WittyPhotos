@@ -125,6 +125,9 @@ pub struct Album {
     pub count: usize,
     /// The cover, a picture this person may see, or 0.
     pub cover_id: i64,
+    /// The server's picture id of the cover's upright picture, for the sources. Not sent by the routes.
+    #[serde(skip)]
+    pub cover_poster: Option<String>,
     /// When it was made, in Unix seconds.
     pub created_at: i64,
     /// When it last changed, in Unix seconds.

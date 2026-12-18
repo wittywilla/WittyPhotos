@@ -171,7 +171,14 @@ try {
   await until('the album is asked to take it', async () => /addAlbumItems",\{"id":1\},\{"ids":\[\d+\]\}/.test(await hostLog()))
   await until('the dialog closes', () => run("!document.querySelector('.wp-dialog')", view))
   await run("document.querySelector('[aria-label^=\"Open in the app\"]').click()", view)
-  await until('the app is asked to open it', async () => /"navigate".*"item"/.test(await hostLog()))
+  await until('the app is asked to open it', async () => /"navigate",\{"page":"detail","params":\{"item":"\d+"\}\}/.test(await hostLog()))
+  // Save original asks the module's route for the file and hands the bytes to the bridge's save; Show on
+  // another device asks the bridge's cast.
+  await until('Save original is offered', () => run("!!document.querySelector('[aria-label=\"Save original\"]:not([disabled])')", view))
+  await run("document.querySelector('[aria-label=\"Save original\"]').click()", view)
+  await until('the original is handed to save, under its name and type', async () => /"save",\{"name":"test-\d+\.jpg","type":"image\/jpeg","bytes":1\d\}/.test(await hostLog()))
+  await run("document.querySelector('[aria-label=\"Show on another device\"]').click()", view)
+  await until('the app is asked for a device to show it on', async () => /"cast",\{"item":"\d+"\}/.test(await hostLog()))
   // A live photo shows its Live button when the bridge gives the clip's address. Holding the button plays
   // the clip on the picture: a <video> that is muted, loops and has that address; letting go stops it.
   await until('the Live button shows', () => run("!!document.querySelector('.wp-live')", view))
@@ -215,7 +222,7 @@ try {
   }
   await shot('albums')
   await run("[...document.querySelectorAll('.wp-tabs button')].find((b) => b.textContent === 'Map').click()", view)
-  await until('the Map tab asks the app', async () => /wittyphotos-map/.test(await hostLog()))
+  await until('the Map tab asks the app', async () => /"navigate",\{"view":"map","params":\{"library":"7"\}\}/.test(await hostLog()))
 
   // The map.
   view = await open('map')

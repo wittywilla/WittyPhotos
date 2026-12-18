@@ -102,17 +102,40 @@ test('screens.json takes the views by name, with something in their place, and n
   const used = new Set()
   const sources = (list) => { for (const s of list ?? []) { if (s.source) used.add(s.source.type); sources(s.children) } }
   for (const p of screens.pages) sources(p.sections)
-  for (const t of used) assert.ok(own.includes(t) || t === 'recentlyAdded', `${t} isn't one the module or the app answers`)
+  for (const t of used) assert.ok(own.includes(t) || ['recentlyAdded', 'libraryScan'].includes(t), `${t} isn't one the module or the app answers`)
   // The Photos entry in the navigation, shown when a photo library exists and under More on phones, and
   // the preset of the page editor.
-  assert.deepEqual(screens.navigation.map((n) => [n.page, n.when, n.placement]), [['wittyphotos', { hasLibrary: 'photos' }, { phone: 'more' }]])
+  assert.deepEqual(screens.navigation.map((n) => [n.page, n.when, n.placement]), [
+    ['wittyphotos', { hasLibrary: 'photos' }, { phone: 'more' }],
+    ['wittyphotos-admin', { admin: true, hasLibrary: 'photos' }, { phone: 'more', tv: 'hidden' }],
+  ])
   assert.deepEqual(screens.presets.map((p) => p.id), ['wittyphotos-recent'])
-  assert.deepEqual(screens.pages.map((p) => p.id).sort(), ['wittyphotos', 'wittyphotos-album', 'wittyphotos-albums', 'wittyphotos-library', 'wittyphotos-map'])
+  assert.deepEqual(screens.pages.map((p) => p.id).sort(), ['wittyphotos', 'wittyphotos-admin', 'wittyphotos-album', 'wittyphotos-albums', 'wittyphotos-library', 'wittyphotos-map'])
+  // The admin page: something for everyone (its text and a way to Photos), the server's own scan rows for
+  // each photo library, and every button a stop for a remote. Only the icons of the catalogue.
+  const admin = screens.pages.find((p) => p.id === 'wittyphotos-admin')
+  assert.equal(admin.kind, 'custom')
+  assert.ok(admin.sections.some((x) => x.component === 'Text' && !x.when), 'text for everyone, with no library and for non-administrators')
+  const scan = admin.sections.find((x) => x.id === 'scan')
+  assert.deepEqual([scan.source, scan.repeat], [{ item: '$each', type: 'libraryScan' }, { over: 'libraries', kinds: ['photos'] }])
+  assert.ok(scan.props.empty === 'message' && /administrators/.test(scan.props.emptyText), 'non-administrators are told, not shown nothing')
+  assert.ok(admin.sections.some((x) => x.component === 'Button' && !x.when && x.props.to === '/page/wittyphotos'), 'a button that is always there')
+  // The names in the SDK's schemas/sdui/9/catalogue/icons.json (at the pinned revision).
+  const icons = ["album", "artist", "audiobook", "book", "calendar", "chart", "check", "clock", "close", "collection", "comic", "devices", "disc", "download", "expand", "filter", "fire", "folder", "game", "globe", "grid", "guide", "heart", "history", "home", "info", "kids", "library", "list", "live", "mic", "more", "movie", "music", "photo", "play", "plug", "plus", "podcast", "radio", "record", "search", "settings", "share", "show", "shuffle", "sort", "sparkles", "star", "tv", "user", "users", "video", "warning"]
+  const named = new Set()
+  const walkIcons = (list) => { for (const x of list ?? []) { if (x.props?.icon) named.add(x.props.icon); walkIcons(x.children) } }
+  for (const p of screens.pages) { if (p.icon) named.add(p.icon); walkIcons(p.sections) }
+  for (const n of screens.navigation) named.add(n.icon)
+  for (const s of screens.sources) named.add(s.icon)
+  for (const n of named) assert.ok(icons.includes(n), `${n} is an icon of the catalogue`)
   // Settings come from settings.json now, not the screens file.
   assert.equal(screens.settings, undefined)
   const settings = json('settings.json')
   assert.equal(settings.properties.mapOutline['x-witty-scope'], 'person')
-  for (const k of ['mapOnline', 'mapTiles', 'mapAttribution']) assert.equal(settings.properties[k]['x-witty-scope'], undefined, `${k} is the server's`)
+  for (const k of ['mapOnline', 'mapTiles', 'mapAttribution']) {
+    assert.equal(settings.properties[k]['x-witty-scope'], undefined, `${k} is the server's`)
+    assert.equal(settings.properties[k]['x-witty-group'], 'Online map', `${k} is drawn in the online map's group`)
+  }
   // The old files are gone.
   for (const f of ['module.json', 'integration.json', 'sdui.json', 'kit']) assert.ok(!existsSync(join(root, f)), `${f} is still here`)
 })

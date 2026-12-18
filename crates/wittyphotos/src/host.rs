@@ -11,7 +11,7 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use std::future::Future;
 use witty::{
     Cx,
-    host::{HostClient, ListItemsParams, PersonSettings},
+    host::{GetItemParams, HostClient, ListItemsParams, PersonSettings},
 };
 
 /// The kind of library WittyPhotos serves.
@@ -30,6 +30,9 @@ pub struct ItemInfo {
     pub library: i64,
     /// Its title.
     pub title: String,
+    /// The id of its upright picture (`pictures.poster`), which an app draws at
+    /// `/api/v2/pictures/<id>`. None when the item has none.
+    pub poster: Option<String>,
 }
 
 /// The server, as the person who is asking.
@@ -48,9 +51,6 @@ pub trait Hosting: Send + Sync {
 
     /// The module's settings, as an administrator set them.
     fn settings(&self) -> impl Future<Output = Result<BTreeMap<String, Value>, Fail>> + Send;
-
-    /// Every photo library the server has, whoever may open it.
-    fn all_photo_libraries(&self) -> impl Future<Output = Result<HashSet<i64>, Fail>> + Send;
 
     /// The photo libraries the person may open, with their names, in the server's order.
     fn photo_library_names(&self) -> impl Future<Output = Result<Vec<(i64, String)>, Fail>> + Send;
@@ -132,14 +132,15 @@ impl Hosting for CxHost<'_> {
             while running.len() < AT_ONCE {
                 let Some(id) = next.next() else { break };
                 let host = self.0.host().clone();
-                running.spawn(async move { (id, host.get_item(&id.to_string()).await) });
+                running.spawn(async move { (id, host.get_item(&id.to_string(), &GetItemParams::default()).await) });
             }
             let Some(done) = running.join_next().await else { break };
             let (id, got) = done.map_err(Fail::failed)?;
             match got {
                 Ok(item) => {
                     if let Some(library) = number(&item.library).filter(|l| photo.contains(l)) {
-                        out.insert(id, ItemInfo { library, title: item.title });
+                        let poster = item.pictures.and_then(|p| p.poster);
+                        out.insert(id, ItemInfo { library, title: item.title, poster });
                     }
                 }
                 // Not there, or not for this person: not theirs to see.
@@ -159,10 +160,6 @@ impl Hosting for CxHost<'_> {
 
     async fn settings(&self) -> Result<BTreeMap<String, Value>, Fail> {
         Ok(self.0.host_as_module().get_settings().await.map_err(|p| Fail::from_host(&p))?.values)
-    }
-
-    async fn all_photo_libraries(&self) -> Result<HashSet<i64>, Fail> {
-        Self::libraries_of(self.0.host_as_module()).await
     }
 
     async fn photo_library_names(&self) -> Result<Vec<(i64, String)>, Fail> {

@@ -7,7 +7,7 @@
   "license": "AGPL-3.0-or-later",
   "repo": "wittywilla/WittyPhotos",
   "status": "incomplete",
-  "statusNote": "Upload from the page, the share dialog, \"Live\" pictures and showing a picture on another device aren't in the photo pages yet.",
+  "statusNote": "Uploading from the page, the server's share dialog and a scan's done/found counts aren't there: the Host API can't add a file to a library, share an item or say how far a scan has got. A live photo's clip shows only when the server's own scan pairs it.",
   "api": "7",
   "server": ">=0.10.0-alpha <0.11.0",
   "summary": "Photo libraries: what a photo says about itself (RAW files too), albums, and the map.",
@@ -96,6 +96,10 @@
     "subscribe": [
       {
         "type": "user.deleted",
+        "wake": true
+      },
+      {
+        "type": "library.removed",
         "wake": true
       },
       "library.scan.finished"

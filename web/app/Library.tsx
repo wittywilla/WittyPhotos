@@ -40,15 +40,18 @@ export default function Library({ lib, libs, me, onPick }: { lib: api.Library; l
     }, 60)
   }
   // The app's Back closes the viewer first, then leaves an album or a folder.
+  // The host goes back itself unless the view answers true.
   useEffect(() => host().on('back', () => {
     if (viewId !== null) closeViewer()
     else if (albumId !== null) setAlbumId(null)
     else if (folder !== null) setFolder(null)
+    else return false
+    return true
   }), [viewId, albumId, folder]) // eslint-disable-line react-hooks/exhaustive-deps
   const toggle = (id: number) => setSelected((s) => { const n = new Set(s); n.has(id) ? n.delete(id) : n.add(id); return n })
   const stopSelecting = () => { setSelecting(false); setSelected(new Set()) }
   const setTab = (k: string) => {
-    if (k === 'map') { void host().navigate({ page: `wittyphotos-map?item=${lib.id}` }); return }
+    if (k === 'map') { void host().navigate({ view: 'map', params: { library: String(lib.id) } }); return }
     stopSelecting(); setSearch(''); setAlbumId(null); setFolder(null); setTabState(k)
   }
   const filter: api.Filter = useMemo(

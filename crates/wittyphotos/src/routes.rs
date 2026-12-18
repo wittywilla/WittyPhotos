@@ -2,7 +2,7 @@
 // Copyright (C) 2026 WittyWilla and contributors
 
 //! The module's own routes (`api.json`): the albums, the map, and what a photo says about itself.
-//! The server passes them on at /api/modules/wittyphotos/..., once it has checked that someone is
+//! The server passes them on at /api/v2/modules/wittyphotos/..., once it has checked that someone is
 //! signed in.
 
 use crate::albums::{Albums, MAX_ALBUM_BODY, MAX_ALBUMS_PER_ACCOUNT, MAX_ITEMS_BODY};
@@ -44,6 +44,7 @@ pub const ROUTES: &[(&str, &str, &str)] = &[
     ("GET", "/photos/places", "listPlaces"),
     ("GET", "/photos/{id}", "getPhoto"),
     ("PUT", "/photos/{id}/favorite", "setFavorite"),
+    ("GET", "/photos/{id}/original", "getOriginal"),
     ("GET", "/exif", "readExif"),
     ("GET", "/preview", "getRawPreview"),
 ];
@@ -73,7 +74,7 @@ pub fn who(cx: &Cx) -> Result<Who, Fail> {
 /// [`who`], for a person the host named.
 pub fn who_of(person: Option<&witty::module::Person>) -> Result<Who, Fail> {
     let p = person.ok_or_else(|| Fail::new(401, "PHOTOS401", "sign in first"))?;
-    Ok(Who { id: p.id, name: p.name.clone(), admin: p.admin, kind: p.profile.clone().unwrap_or_default(), limited: !p.limits.is_empty() })
+    Ok(Who { id: p.id, name: p.name.clone(), admin: p.admin, kind: p.profile.clone().unwrap_or_default(), limited: p.limited })
 }
 
 /// An answer in JSON that nobody keeps.
@@ -323,6 +324,25 @@ async fn set_favorite(witty::web::State(app): AppState, cx: Cx, Path(id): Path<S
     done(do_favorite(&p, &id, &body).await)
 }
 
+/// GET /photos/{id}/original: the picture's first file, as the library holds it, for the page to save.
+async fn get_original(cx: Cx, Path(id): Path<String>) -> Result<Response, Fail> {
+    who(&cx)?;
+    let item = crate::albums::path_id(&id).ok_or_else(Fail::not_found)?.to_string();
+    let o = scan::original(&CxFiles { cx: &cx, as_module: false }, &item).await?;
+    Ok(original_response(o))
+}
+
+/// The bytes of an original, with the headers a download of it has.
+pub fn original_response(o: scan::Original) -> Response {
+    let h = [
+        (header::CONTENT_TYPE, "application/octet-stream".to_owned()),
+        (header::CONTENT_LENGTH, o.len.to_string()),
+        (header::CACHE_CONTROL, "private, no-store".to_owned()),
+        (header::X_CONTENT_TYPE_OPTIONS, "nosniff".to_owned()),
+    ];
+    (StatusCode::OK, h, o.body).into_response()
+}
+
 /// What names a file: the item, and which of its files (the first by default).
 fn file_of(q: &[(String, String)]) -> Result<(&str, i64), Fail> {
     let item = first(q, "item").filter(|i| !i.is_empty()).ok_or_else(|| Fail::new(400, "bad-call", "no item was given"))?;
@@ -371,6 +391,7 @@ pub fn router(app: Arc<App>) -> Router {
         .route("/photos/places", get(list_places))
         .route("/photos/{id}", get(get_photo))
         .route("/photos/{id}/favorite", put(set_favorite))
+        .route("/photos/{id}/original", get(get_original))
         .route("/exif", get(read_exif))
         .route("/preview", get(get_raw_preview))
         .with_state(app)

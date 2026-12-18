@@ -38,6 +38,7 @@ export const photos = (library: number, f: Filter, more: Record<string, string |
 export const folders = (library: number) => call<Folder[]>('listFolders', { query: { library } })
 export const places = (library: number, more: Record<string, string | number>) => call<Places>('listPlaces', { query: { library, ...more } })
 export const photo = (id: number) => call<PhotoDetail>('getPhoto', { path: { id } })
+export const original = (id: number) => call<ArrayBuffer>('getOriginal', { path: { id } })
 export const setFavorite = (id: number, on: boolean) => call<{ favorite: boolean }>('setFavorite', { path: { id }, body: { on } })
 export const albums = (library: number, item?: number) => call<Album[]>('listAlbums', { query: item ? { library, item } : { library } })
 export const albumItems = (id: number) => call<{ ids: number[] }>('listAlbumItems', { path: { id } })
