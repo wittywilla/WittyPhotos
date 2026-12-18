@@ -61,22 +61,26 @@ window.__log = []
 window.__violations = []
 const params = { library: '7' }
 const answers = {
-  hello: () => ({ api: 7, module: 'wittyphotos', view, params, person: { name: 'Alex', admin: true }, platform: 'web', theme: { mode: 'dark', tokens: {} }, locale: 'en' }),
+  hello: () => ({ api: '7', module: 'wittyphotos', view, params, person: { id: 1, name: 'Alex', admin: true }, device: 'web', platform: 'web', theme: { mode: 'dark', tokens: {} }, locale: 'en' }),
   call: async (p) => {
     if (p.operation === 'addAlbumItems') window.__log.push(['addAlbumItems', p.path, p.body])
     const r = await fetch('/api/' + p.operation, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(p) })
+    // A route that answers bytes (getOriginal) gives the view an ArrayBuffer, as the real bridge does.
+    if (r.ok && r.headers.get('content-type') === 'application/octet-stream') return await r.arrayBuffer()
     const j = await r.json()
     if (!r.ok) throw { code: -32000, message: j.message || 'failed', data: { code: 'failed', status: r.status } }
     return j
   },
   image: async (p) => {
-    if (p.kind !== 'motion') return { url: location.origin + '/api/items/' + p.item + '/image?w=' + (p.width || 0) + '&kind=' + (p.kind || 'primary') }
+    if (p.kind !== 'motion') return { url: location.origin + '/api/items/' + p.item + '/image?w=' + (p.width || 0) + '&kind=' + (p.kind || 'poster') }
     // Like the real host: an address for an item with a clip, the problem WM4008 for one without.
     const r = await fetch('/api/clip?item=' + encodeURIComponent(p.item))
     if (!r.ok) throw { code: -32000, message: 'item ' + p.item + ' has no motion clip', data: { code: 'WM4008', status: 404 } }
     return { url: location.origin + (await r.json()).path }
   },
   navigate: (p) => { window.__log.push(['navigate', p]); return {} },
+  cast: (p) => { window.__log.push(['cast', p]); return { device: { id: 'tv', name: 'Living room' } } },
+  save: (p) => { window.__log.push(['save', { name: p.name, type: p.type, bytes: p.data.byteLength }]); return { saved: true } },
   play: (p) => { window.__log.push(['play', p]); return {} },
   notify: (p) => { window.__log.push(['notify', p]); return {} },
   resize: () => ({}),
@@ -171,6 +175,7 @@ export function fixtures(module) {
         case 'listAlbumItems': return json({ ids: [101, 102] })
         case 'createAlbum': { const a = { id: albums.length + 1, libraryId: 7, ownerId: 1, owner: 'Alex', description: '', count: 0, coverId: 0, ...b }; albums.push(a); return json(a) }
         case 'addAlbumItems': return json({ added: b.ids.length })
+        case 'getOriginal': { const bytes = Buffer.from('original of ' + path.id); return send(200, 'application/octet-stream', bytes) }
         case 'getScan': return json({ scanning: false })
         case 'getMap': return json({ tiles: '', attribution: '', outline: false })
         case 'setMapOutline': return json({})

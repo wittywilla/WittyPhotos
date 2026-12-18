@@ -12,6 +12,7 @@ use serde_json::{Map, Value, json};
 use std::future::Future;
 use witty::{
     Cx,
+    host::{GetItemParams, ReadItemFileParams},
     module::{Describe, Described, Identified, Identify},
     web::{Body, HeaderMap, header},
 };
@@ -65,7 +66,7 @@ impl CxFiles<'_> {
 
 impl Files for CxFiles<'_> {
     async fn files(&self, item: &str) -> Result<Vec<FileRef>, Fail> {
-        let it = self.host().get_item(item).await.map_err(|p| Fail::from_host(&p))?;
+        let it = self.host().get_item(item, &GetItemParams::default()).await.map_err(|p| Fail::from_host(&p))?;
         Ok(it.files.iter().map(|f| FileRef { index: f.index, size: f.size.max(0) as u64, name: f.name.clone() }).collect())
     }
 
@@ -118,7 +119,7 @@ impl CxFiles<'_> {
         let mut h = HeaderMap::new();
         let range = format!("bytes={start}-{}", start + len.max(1) - 1);
         h.insert(header::RANGE, range.parse().map_err(|_| witty::Problem::mismatch("a range"))?);
-        self.host().read_item_file(item, index, h).await
+        self.host().read_item_file(item, index, &ReadItemFileParams::default(), h).await
     }
 }
 
@@ -136,7 +137,7 @@ pub fn identify(r: &Identify) -> Identified {
     }
     let (whole, name) = stem(&r.path);
     // Beside a picture of the same name it is one item.
-    Identified { claim: true, kind: Some(PHOTO_KIND.into()), title: Some(name.to_owned()), group: Some(whole.to_owned()) }
+    Identified { claim: true, kind: Some(PHOTO_KIND.into()), title: Some(name.to_owned()), group: Some(whole.to_owned()), ..Identified::default() }
 }
 
 /// What an item says about itself, from its EXIF and the start of its files.
@@ -250,6 +251,30 @@ pub async fn preview(files: &impl Files, item: &str, index: i64) -> Result<Previ
         return Err(no_preview());
     }
     Ok(Preview { len, body: files.stream(item, f.index, off, len).await? })
+}
+
+/// The most the page's save takes: 64 MB, which the view bridge's `save` refuses to go past.
+pub const MOST_SAVED: u64 = 64 << 20;
+
+/// A picture's original file, to be passed on.
+pub struct Original {
+    /// Its length in bytes.
+    pub len: u64,
+    /// Its bytes.
+    pub body: Body,
+}
+
+/// GET /photos/{id}/original: the item's first file as it is, for the page to hand to the bridge's
+/// `save`. A file over [`MOST_SAVED`] is refused before any of it is read; the rest is passed on as it
+/// comes, so a file of that size is never held whole.
+pub async fn original(files: &impl Files, item: &str) -> Result<Original, Fail> {
+    let f = files.files(item).await?.into_iter().next().ok_or_else(Fail::not_found)?;
+    if f.size > MOST_SAVED {
+        let message = "This file is larger than 64 MB, which is the most a page can save. Open it in the app to download it.";
+        return Err(Fail::new(413, "too-large", message));
+    }
+    let body = if f.size == 0 { Body::empty() } else { files.stream(item, f.index, 0, f.size).await? };
+    Ok(Original { len: f.size, body })
 }
 
 #[cfg(test)]

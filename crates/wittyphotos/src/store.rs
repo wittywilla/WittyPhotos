@@ -306,13 +306,6 @@ impl Db {
         Ok(())
     }
 
-    /// The libraries that have albums or favourites.
-    pub fn libraries(&self) -> Result<Vec<i64>, Error> {
-        let c = self.c();
-        let mut q = c.prepare("SELECT library_id FROM albums UNION SELECT library_id FROM favorites")?;
-        Ok(q.query_map([], |r| r.get(0))?.collect::<Result<_, _>>()?)
-    }
-
     /// How many rows of a table there are. For tests of what a delete left.
     #[cfg(test)]
     pub fn count(&self, sql: &str) -> i64 {

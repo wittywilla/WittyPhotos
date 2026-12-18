@@ -10,8 +10,8 @@ import { IconImage } from './ui'
 
 export const pics = pictures(() => host())
 
-export function Pic({ id, width, kind = 'thumb', alt = '', className, style, near = 600, label }: {
-  id: number; width: number; kind?: 'primary' | 'thumb'; alt?: string; className?: string; style?: CSSProperties; near?: number; label?: string
+export function Pic({ id, width, kind = 'thumbnail', alt = '', className, style, near = 600, label }: {
+  id: number; width: number; kind?: 'poster' | 'thumbnail'; alt?: string; className?: string; style?: CSSProperties; near?: number; label?: string
 }) {
   const box = useRef<HTMLSpanElement | null>(null)
   const [src, setSrc] = useState('')

@@ -36,7 +36,7 @@ mod store;
 #[cfg(test)]
 mod tests;
 
-use host::{CxHost, Hosting};
+use host::CxHost;
 use routes::App;
 use scan::CxFiles;
 use std::sync::Arc;
@@ -45,19 +45,24 @@ use witty::{
     module::{BackupPrepared, Describe, Described, Event, Identified, Identify, SourceAnswer, SourceRequest, Uninstall},
 };
 
-/// An account was deleted: its albums go with it.
-async fn account_deleted(app: Arc<App>, event: Event) -> Result<(), Problem> {
+/// An account was deleted, or a library removed: what the module kept of it goes too.
+async fn forget(app: Arc<App>, event: Event) -> Result<(), Problem> {
+    if event.r#type == events::LIBRARY_REMOVED
+        && let Some(library) = event.data.get("library").and_then(|v| v.as_str()).and_then(|v| v.parse::<i64>().ok())
+    {
+        app.scans.finished(library);
+        app.recent.forget_library(library);
+    }
     Ok(app.state.heard(&event.r#type, &event.data)?)
 }
 
-/// A scan finished: the albums of a library the server no longer has go with it.
-async fn scan_finished(app: Arc<App>, cx: Cx, event: Event) -> Result<(), Problem> {
+/// A scan finished: the page's "Scanning..." ends, and what was read of the library is read again.
+async fn scan_finished(app: Arc<App>, event: Event) -> Result<(), Problem> {
     if let Some(library) = event.data.get("library").and_then(|v| v.as_str()).and_then(|v| v.parse::<i64>().ok()) {
         app.scans.finished(library);
         app.recent.forget_library(library);
     }
-    let have = CxHost(&cx).all_photo_libraries().await?;
-    Ok(app.state.forget_gone(&have)?)
+    Ok(())
 }
 
 /// Answers a source for the person who asked.
@@ -77,7 +82,7 @@ async fn uninstall(app: Arc<App>, u: Uninstall) -> Result<(), Problem> {
 async fn main() -> std::process::ExitCode {
     let app = Arc::new(App::new(state::State::new(witty::data())));
     // Each handler holds the app, and hands a copy to every call.
-    let [a, b, c, d, e, f, g, h] = std::array::from_fn::<Arc<App>, 8, _>(|_| app.clone());
+    let [a, b, c, d, e, f, g, h, i] = std::array::from_fn::<Arc<App>, 9, _>(|_| app.clone());
     Module::new()
         .routes(routes::router(app.clone()))
         .identify(|_, r: Identify| async move { Ok::<Identified, Problem>(scan::identify(&r)) })
@@ -87,8 +92,9 @@ async fn main() -> std::process::ExitCode {
         })
         .source(sources::SOURCE_ALBUMS, move |cx, r| source(a.clone(), cx, sources::SOURCE_ALBUMS, r))
         .source(sources::SOURCE_ALBUM, move |cx, r| source(b.clone(), cx, sources::SOURCE_ALBUM, r))
-        .event(events::USER_DELETED, move |_, ev| account_deleted(c.clone(), ev))
-        .event(events::LIBRARY_SCAN_FINISHED, move |cx, ev| scan_finished(d.clone(), cx, ev))
+        .event(events::USER_DELETED, move |_, ev| forget(c.clone(), ev))
+        .event(events::LIBRARY_REMOVED, move |_, ev| forget(i.clone(), ev))
+        .event(events::LIBRARY_SCAN_FINISHED, move |_, ev| scan_finished(d.clone(), ev))
         .backup(move |_| {
             let app = e.clone();
             async move { Ok(app.state.flush().map(|()| BackupPrepared::default())?) }

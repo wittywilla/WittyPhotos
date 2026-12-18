@@ -6,7 +6,8 @@
       "type": "boolean",
       "title": "Use an online map",
       "description": "Off: only the outline, and nothing leaves this server. Without an online map, the photo map draws the world's outline from this server and asks no one for anything. With one, each person's browser asks the map's provider for the squares it shows, so the provider sees roughly where they are looking.",
-      "default": false
+      "default": false,
+      "x-witty-group": "Online map"
     },
     "mapTiles": {
       "type": "string",
@@ -30,7 +31,8 @@
         {
           "pattern": "^(|https://((tile\\.openstreetmap|tiles\\.stadiamaps|tile\\.thunderforest|server\\.arcgisonline)\\.(org|com)|(\\{s\\}|a|b|c)\\.basemaps\\.cartocdn\\.com)/.*)$"
         }
-      ]
+      ],
+      "x-witty-group": "Online map"
     },
     "mapAttribution": {
       "type": "string",
@@ -38,14 +40,16 @@
       "description": "The credit the provider asks for, as one line of plain text.",
       "default": "",
       "maxLength": 200,
-      "pattern": "^[^<>\\r\\n]*$"
+      "pattern": "^[^<>\\r\\n]*$",
+      "x-witty-group": "Online map"
     },
     "mapOutline": {
       "type": "boolean",
       "title": "Use the outline of the world",
       "description": "On: the photo map draws only the world's outline, even when an administrator has set up an online map, so nothing leaves this server when you look at it. This is yours alone.",
       "default": false,
-      "x-witty-scope": "person"
+      "x-witty-scope": "person",
+      "x-witty-group": "Your map"
     }
   },
   "additionalProperties": false

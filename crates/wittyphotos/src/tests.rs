@@ -98,7 +98,7 @@ impl Hosting for FakeHost {
         Ok(ids
             .iter()
             .filter(|&&id| self.server.sees(self.user, id))
-            .map(|&id| (id, ItemInfo { library: self.server.items[&id], title: format!("IMG_{id}") }))
+            .map(|&id| (id, ItemInfo { library: self.server.items[&id], title: format!("IMG_{id}"), poster: Some(format!("pic-{id}")) }))
             .collect())
     }
 
@@ -108,10 +108,6 @@ impl Hosting for FakeHost {
 
     async fn settings(&self) -> Result<BTreeMap<String, Value>, Fail> {
         Ok(self.server.settings.lock().unwrap().clone())
-    }
-
-    async fn all_photo_libraries(&self) -> Result<HashSet<i64>, Fail> {
-        Ok(HashSet::from([1, 2]))
     }
 
     async fn photo_library_names(&self) -> Result<Vec<(i64, String)>, Fail> {
@@ -521,10 +517,15 @@ async fn events_forget() {
     ta.make(&ANN, 1, "Ann's", true).await;
     ta.make(&BOB, 1, "Bob's", true).await;
     ta.make(&BOB, 2, "Bob's work", true).await;
-    // An account that goes, and a library the server no longer has; other events change nothing.
+    // An account that goes, and a library an administrator removes; other events change nothing.
     ta.state.heard("user.deleted", &json!({"user": 2})).unwrap();
     ta.state.heard("something.else", &json!({"user": 3})).unwrap();
-    ta.state.forget_gone(&HashSet::from([1])).unwrap();
+    ta.state.heard("library.removed", &json!({"library": "1", "kind": "movies"})).unwrap();
+    assert_eq!(ta.state.db().unwrap().count("SELECT COUNT(*) FROM albums WHERE library_id = 1"), 1, "a library of another kind is not ours");
+    ta.state.heard("library.removed", &json!({"library": "nonsense", "kind": "photos"})).unwrap();
+    ta.state.heard("library.removed", &json!({"kind": "photos"})).unwrap();
+    assert_eq!(ta.state.db().unwrap().count("SELECT COUNT(*) FROM albums"), 2, "no library named, nothing forgotten");
+    ta.state.heard("library.removed", &json!({"library": "2", "kind": "photos"})).unwrap();
     let got = ta.albums("/albums?library=1", &ADMIN).await;
     assert!(got.len() == 1 && got[0].name == "Bob's", "{got:?}");
     assert_eq!(ta.state.db().unwrap().count("SELECT COUNT(*) FROM albums WHERE library_id = 2"), 0, "library 2 kept some");
@@ -565,7 +566,7 @@ async fn sources() {
             && it["count"] == 2
             && text("subtitle") == "2 pictures · from ann"
             && text("route").starts_with("/page/wittyphotos-album?item=")
-            && it["images"]["square"] == "/api/items/5/image?w=480",
+            && it["images"] == json!({"poster": {"url": "/api/v2/pictures/pic-5"}}),
         "{it:?}"
     );
     assert!(text("route").ends_with("&name=Holiday"), "{}", text("route"));
@@ -683,7 +684,7 @@ fn manifest_matches_the_program() {
         .iter()
         .map(|e| e.as_str().or_else(|| e["type"].as_str()).unwrap().to_owned())
         .collect();
-    assert_eq!(events, ["user.deleted", "library.scan.finished"]);
+    assert_eq!(events, ["user.deleted", "library.removed", "library.scan.finished"]);
     assert_eq!(m["routes"], "api.json");
     assert_eq!(m["settings"], "settings.json");
     assert!(m["processes"]["main"]["limits"]["memory"].as_str().is_some());
@@ -899,7 +900,7 @@ async fn favourites() {
     // The account goes, and so do its favourites, and a library the server lost takes its own.
     ta.state.heard("user.deleted", &json!({"user": 3})).unwrap();
     assert_eq!(fav(BOB).await, Vec::<i64>::new());
-    ta.state.forget_gone(&HashSet::from([1])).unwrap();
+    ta.state.heard("library.removed", &json!({"library": "2", "kind": "photos"})).unwrap();
     assert_eq!(ta.state.db().unwrap().count("SELECT COUNT(*) FROM favorites"), 0);
 }
 
@@ -1138,6 +1139,48 @@ async fn exif_and_preview_keep_their_errors() {
     assert_eq!((e.status, e.code), (404, "no-exif"));
     let f = scan::exif(&files, "3", 0).await.unwrap();
     assert!(f.contains_key("make") && f["width"] == 40, "{f:?}");
+}
+
+/// PHO-033: Save original. A module route passes the first file on, whole, up to the 64 MB the bridge's
+/// `save` takes; a larger file is refused with the words that say so, before any of it is read.
+#[tokio::test]
+async fn original_is_passed_on_and_capped() {
+    use http_body_util::BodyExt;
+    let files = FakeFiles(HashMap::from([
+        ("1".to_owned(), vec![jpeg_with_exif(), b"the clip".to_vec()]),
+        ("2".to_owned(), vec![vec![]]),
+    ]));
+    let o = scan::original(&files, "1").await.unwrap();
+    assert_eq!(o.len, jpeg_with_exif().len() as u64, "the first file");
+    assert_eq!(o.body.collect().await.unwrap().to_bytes().to_vec(), jpeg_with_exif(), "every byte, as it is");
+    let empty = scan::original(&files, "2").await.unwrap();
+    assert_eq!((empty.len, empty.body.collect().await.unwrap().to_bytes().len()), (0, 0), "an empty file is an empty answer");
+    assert_eq!(scan::original(&files, "3").await.err().unwrap().status, 404, "no such picture");
+    let headers = routes::original_response(scan::original(&files, "1").await.unwrap());
+    assert_eq!(headers.headers()["content-type"], "application/octet-stream");
+    assert_eq!(headers.headers()["content-length"], jpeg_with_exif().len().to_string().as_str());
+    // The file at the limit goes; one byte more is refused, and nothing of it is read.
+    struct OfSize(u64, std::sync::Mutex<u32>);
+    impl Files for OfSize {
+        async fn files(&self, _: &str) -> Result<Vec<FileRef>, Fail> {
+            Ok(vec![FileRef { index: 0, size: self.0, name: "IMG_1.NEF".into() }])
+        }
+        async fn read(&self, _: &str, _: i64, _: u64, _: u64) -> Result<Vec<u8>, Fail> {
+            *self.1.lock().unwrap() += 1;
+            Ok(vec![])
+        }
+        async fn stream(&self, _: &str, _: i64, _: u64, _: u64) -> Result<Body, Fail> {
+            *self.1.lock().unwrap() += 1;
+            Ok(Body::empty())
+        }
+    }
+    let at = OfSize(scan::MOST_SAVED, Default::default());
+    assert_eq!(scan::original(&at, "1").await.unwrap().len, 64 << 20);
+    let over = OfSize(scan::MOST_SAVED + 1, Default::default());
+    let e = scan::original(&over, "1").await.err().unwrap();
+    assert_eq!((e.status, e.code), (413, "too-large"));
+    assert!(e.message.contains("larger than 64 MB"), "{}", e.message);
+    assert_eq!(*over.1.lock().unwrap(), 0, "a file that is too large is not read");
 }
 
 #[test]
