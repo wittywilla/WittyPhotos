@@ -240,6 +240,8 @@ try {
   await run("[...document.querySelectorAll('.wp-actions-bar button')].find((b) => b.textContent === 'Select').click()", view)
   await run("document.querySelectorAll('.wp-tile')[0].click()", view)
   await run("document.querySelectorAll('.wp-tile')[2].dispatchEvent(new MouseEvent('click', { bubbles: true, shiftKey: true }))", view)
+  await new Promise((r) => setTimeout(r, 300))
+  console.log('tiles', await run("[...document.querySelectorAll('.wp-tile')].map((t) => t.dataset.id + (t.getAttribute('aria-pressed') === 'true' ? '*' : '')).join()", view))
   await until('a run is chosen with Shift', async () => /^3 selected/.test(await run("document.querySelector('.wp-selbar b')?.textContent ?? ''", view)))
   assert.match(await run("document.querySelector('.wp-selbar [role=status]').textContent", view), /3 pictures selected/)
   await run("document.querySelector('.wp-day-pick').click()", view)
