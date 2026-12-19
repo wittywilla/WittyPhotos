@@ -223,6 +223,7 @@ try {
   // Shift and a day at once, and Escape stops it. The tabs move with the arrows.
   const key = (k, sel = 'document.activeElement') => run(`${sel}.dispatchEvent(new KeyboardEvent('keydown', { key: ${JSON.stringify(k)}, bubbles: true }))`, view)
   const active = () => run('document.activeElement?.dataset?.id ?? null', view)
+  await new Promise((r) => setTimeout(r, 400)) // the grid takes back the focus a moment after the viewer closed
   await run("document.getElementById('gm-202506').scrollIntoView()", view)
   await run("document.querySelector('.wp-tile').focus()", view)
   const firstTile = await active()
