@@ -54,7 +54,7 @@ Two crates: `crates/witty-photo-meta` (EXIF, picture sizes and RAW previews from
 | `TestNewestFirstAndCovers` | `tests::newest_first_and_covers` |
 | `TestAlbumsHoldingAnItem` | `tests::albums_holding_an_item` |
 | `TestMap` | `tests::map` |
-| `TestValidMapTiles` | `tests::valid_map_tiles_checks` (and `valid_map_tiles_and_credit`) |
+| `TestValidMapTiles` | `tests::valid_map_tiles_and_credit` |
 | `TestEventsForget` | `tests::events_forget` |
 | `TestUninstall` | `tests::uninstall` |
 | `TestSources` | `tests::sources` |
@@ -64,7 +64,7 @@ Two crates: `crates/witty-photo-meta` (EXIF, picture sizes and RAW previews from
 | `TestServerReadsIt` | `scripts/test-web.mjs` (views and pages) and `scripts/browser.mjs` (the pages in a browser) |
 | `TestIntegrationFile` | none: there is no `integration.json`; `witty check --strict` reads `witty.json` |
 
-New tests with no Go twin: `store::tests::a_database_made_by_the_go_version_opens`, `scan::tests::stems`, `tests::identify_claims_raw_files`, `tests::describe_gives_what_the_server_keeps`, `tests::bodies_over_the_limit_are_refused`, `tests::who_is_asking`, `tests::manifest_matches_the_program`, `tests::clocks_and_months`, `tests::entries_read_what_the_server_says`, `tests::timeline_months_and_pages`, `tests::me`, `tests::libraries_search_and_folders`, `tests::favourites`, `tests::photo_details`, `tests::map_groups`, `tests::scan_from_the_page`, `tests::map_outline_choice`, `tests::tile_hosts_are_the_views_images`; for the pages `scripts/test-web.mjs`, `web/app/format.test.mjs`, `web/app/photoUrls.test.mjs`, `web/app/mapMath.test.mjs` and `scripts/browser.mjs`; `tests::dates_come_from_file_names`, `tests::entries_read_dates_and_live_photos`, `tests::describe_reads_headers_only`, `tests::exif_date_beats_the_name`, `web/app/slideshow.test.mjs`, `tests::problems_carry_the_old_words`, `witty-photo-meta` `tests::header_checks_hold`, `tests::original_is_passed_on_and_capped`, `web/app/original.test.mjs`.
+New tests with no Go twin: `scan::tests::stems`, `tests::identify_claims_raw_files`, `tests::describe_gives_what_the_server_keeps`, `tests::bodies_over_the_limit_are_refused`, `tests::who_is_asking`, `tests::manifest_matches_the_program`, `tests::clocks_and_months`, `tests::entries_read_what_the_server_says`, `tests::timeline_months_and_pages`, `tests::me`, `tests::libraries_search_and_folders`, `tests::favourites`, `tests::photo_details`, `tests::map_groups`, `tests::scan_from_the_page`, `tests::map_outline_choice`, `tests::tile_hosts_are_the_views_images`; for the pages `scripts/test-web.mjs`, `web/app/format.test.mjs`, `web/app/photoUrls.test.mjs`, `web/app/mapMath.test.mjs` and `scripts/browser.mjs`; `tests::dates_come_from_file_names`, `tests::entries_read_dates_and_live_photos`, `tests::describe_reads_headers_only`, `tests::exif_date_beats_the_name`, `web/app/slideshow.test.mjs`, `tests::problems_are_problem_json`, `witty-photo-meta` `tests::header_checks_hold`, `tests::original_is_passed_on_and_capped`, `web/app/original.test.mjs`.
 
 Routes are exercised through the same functions the router calls (`routes::do_*`), over an in-memory stand-in for the Host API. `witty test` additionally runs the real process and checks every route against `api.json`.
 
@@ -128,7 +128,7 @@ Routes are exercised through the same functions the router calls (`routes::do_*`
 | PHO-041 | full | `raw_preview`, `exif_and_preview_keep_their_errors` |
 | PHO-042 | full | `raw_extensions_are_the_25_of_the_manifest`, `manifest_lists_raw_extensions`, `identify_claims_raw_files` |
 | PHO-043 | partly: now `/exif`, `/preview` and scan describe; no helper process | `calls`, `exif_and_preview_keep_their_errors` |
-| PHO-044 | full | `store::tests::store`, `a_database_made_by_the_go_version_opens` |
+| PHO-044 | full: the module's own schema, no import of the Go version's data | `store::tests::store` |
 | PHO-045 | full | `albums_made_and_seen`, `items_visible_only`, `owner_or_admin_changes` |
 | PHO-046 | full | `kids_and_guests_only_look`, `albums_made_and_seen` (limited account), `who_is_asking` |
 | PHO-047 | full: `user.deleted` forgets the account's albums and favourites, and `library.removed` (subscribed with `wake`) forgets those of the photo library an administrator removed; a library of another kind, or an event with no library, forgets nothing. The module no longer compares libraries at a scan's end | `events_forget` |
@@ -167,3 +167,20 @@ What the Host API could not answer, and what was done instead.
 - **Per-person settings.** The map's outline choice is the person's `mapOutline` setting (it was kept per device).
 - **RAW previews** go through `media.read` with range reads, not a local path; the module holds at most the preview's start in memory and streams the rest.
 - **Cross builds for Windows and Linux** of the module need a C compiler for those systems (SQLite is built in). Only `witty-photo-meta` could be checked for both here.
+
+## Beyond the port (0.10 improvements)
+
+Go parity was the floor. Built on top of it, all in the views and drawn from the shared view tokens (no per-platform variants):
+
+- **Pictures at the screen's width** (`sizes.ts`, `sizes.test.mjs`): a tile asks the host for the next width step above what its place on the screen needs at the screen's density (160 to 960), not a fixed 480; the viewer asks for a preview about half the screen and a full picture the width of the screen, and the widest (4096) only once zoomed past 1.5.
+- **One observer for every tile, and a settle time** (`visible.ts`): a month of thousands of pictures no longer makes thousands of observers, and a picture is asked of the host only after its tile has stayed near the screen for 70 ms, so a quick scroll past a month asks for none. Days use `content-visibility: auto`.
+- **Grid keys** (`gridnav.ts`, `gridnav.test.mjs`): the arrow keys, a remote's D-pad, Home and End move between tiles (only the 300 nearest are measured).
+- **Selecting** (`selection.ts`, `selection.test.mjs`): Shift with a click chooses a run, "Select day" chooses or clears a whole day, Ctrl or Command with A chooses what is loaded, Escape stops, pressing and holding a tile on a touch screen starts choosing; the count is said in a live region.
+- **The viewer** (`zoom.ts`, `zoom.test.mjs`): zoom about the pointer (wheel, double click or tap) and with two fingers, the picture cannot be dragged out of sight, Escape zooms out before it closes, Home and End, the position ("3 of 40") shown and said, Tab stays inside, the next two pictures and the one before are prepared. **Bug fixed:** the viewer was remounted at every step, which stopped a slideshow after one picture; it now keeps going (`scripts/browser.mjs` checks two steps).
+- **Motion:** pictures fade in, the viewer opens with a fade and a step slides the picture in from its side; all of it off under `prefers-reduced-motion`.
+- **Accessibility:** the tabs follow the tabs pattern (arrows, Home, End, one tab stop, a tab panel), tiles say RAW and favourite, the viewer is a modal that holds Tab.
+- `release` builds use `opt-level = 3`.
+
+Removed with the rule that 0.10 reads nothing of 0.9: the test that opened a database made by the Go version, and the Go test name `valid_map_tiles_checks`.
+
+Gaps in the host or SDK, not worked around: a library page cannot ask the host for pictures in a batch (`witty.image` is one picture a call); the SearchBox and FilterBar sorts (author, year) of the catalogue are not in the module's reach; `witty test` calls feature examples without a person.

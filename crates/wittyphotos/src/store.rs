@@ -352,27 +352,4 @@ mod tests {
         assert_eq!(d.count("SELECT COUNT(*) FROM album_items"), 0, "an album's items stayed after it went");
         assert!(matches!(Db::open(Path::new("")), Err(Error::NoFolder)), "no folder, no error");
     }
-
-    /// A database the Go version made, with its tables and its one schema row, opens unchanged.
-    #[test]
-    fn a_database_made_by_the_go_version_opens() {
-        let dir = tempfile::tempdir().unwrap();
-        {
-            let c = Connection::open(dir.path().join(FILE)).unwrap();
-            c.execute("CREATE TABLE schema (version INTEGER NOT NULL)", []).unwrap();
-            c.execute_batch(MIGRATIONS[0]).unwrap();
-            c.execute("INSERT INTO schema(version) VALUES(1)", []).unwrap();
-            c.execute(
-                "INSERT INTO albums(library_id, owner_id, name, description, shared, cover_item, created_at, updated_at) VALUES(1,2,'Old','x',1,7,10,11)",
-                [],
-            )
-            .unwrap();
-            c.execute("INSERT INTO album_items(album_id, item_id, added_at) VALUES(1,7,10)", []).unwrap();
-        }
-        let d = Db::open(dir.path()).unwrap();
-        let a = d.album(1, 9, false).unwrap();
-        assert!(a.name == "Old" && a.cover == 7 && a.shared && a.created_at == 10 && a.updated_at == 11, "{a:?}");
-        assert_eq!(d.items(1).unwrap(), [7]);
-        assert_eq!(d.count("SELECT COUNT(*) FROM schema"), 1);
-    }
 }

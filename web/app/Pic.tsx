@@ -6,6 +6,7 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react'
 import { host } from './bridge'
 import { pictures } from './photoUrls'
+import { whenNear } from './visible'
 import { IconImage } from './ui'
 
 export const pics = pictures(() => host())
@@ -17,17 +18,16 @@ export function Pic({ id, width, kind = 'thumbnail', alt = '', className, style,
   const [src, setSrc] = useState('')
   const [seen, setSeen] = useState(false)
   const [failed, setFailed] = useState(false)
+  const [shown, setShown] = useState(false)
   const tries = useRef(0)
   useEffect(() => {
     tries.current = 0
     setFailed(false)
+    setShown(false)
     setSrc('')
     const el = box.current
     if (!el) return
-    if (typeof IntersectionObserver === 'undefined') { setSeen(true); return }
-    const io = new IntersectionObserver((e) => { if (e.some((x) => x.isIntersecting)) { setSeen(true); io.disconnect() } }, { rootMargin: `${near}px` })
-    io.observe(el)
-    return () => io.disconnect()
+    return whenNear(el, near, () => setSeen(true))
   }, [id, width, near])
   useEffect(() => {
     if (!seen) return
@@ -42,7 +42,7 @@ export function Pic({ id, width, kind = 'thumbnail', alt = '', className, style,
   return (
     <span className="wp-pic" ref={box} style={style}>
       {failed ? <span className="wp-noimg"><IconImage />{label && <small>{label}</small>}</span>
-        : src && <img className={className} src={src} alt={alt} decoding="async" draggable={false} onError={again} />}
+        : src && <img className={(className ? className + ' ' : '') + 'wp-fade' + (shown ? ' in' : '')} src={src} alt={alt} decoding="async" draggable={false} onLoad={() => setShown(true)} onError={again} />}
     </span>
   )
 }

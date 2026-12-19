@@ -13,6 +13,8 @@ import { fmtSize, takenDate, takenTime } from './format'
 import { TOO_LARGE, canSave, saveOriginal } from './original'
 import { hold, isLive, motionAddress, planFor } from './motion'
 import { Pic, pics } from './Pic'
+import { fingers, fromMiddle, keep, toggleAt, zoomAt, type View } from './zoom'
+import { viewerWidths } from './sizes'
 import { SLIDE_SECONDS, nextInShow, slideDelay, toggleSlide } from './slideshow'
 import { toast } from './toast'
 import { IconCast, IconClose, IconDownload, IconExternal, IconInfo, IconLeft, IconPause, IconPlay, IconPlus, IconRight } from './ui'
@@ -24,8 +26,11 @@ export default function Viewer({ id, list, lib, me, onOpen, onClose, onChanged }
   const [d, setD] = useState<api.PhotoDetail | null>(null)
   const [err, setErr] = useState('')
   const [info, setInfo] = useState(false)
-  const [zoom, setZoom] = useState(1)
-  const [pan, setPan] = useState({ x: 0, y: 0 })
+  const [view, setView] = useState<View>({ zoom: 1, x: 0, y: 0 })
+  const { zoom, x: panX, y: panY } = view
+  const pan = { x: panX, y: panY }
+  const [dir, setDir] = useState<'next' | 'prev' | ''>('')
+  const lastI = useRef(-1)
   const [slide, setSlide] = useState(0) // seconds per picture, 0 = stopped
   const [album, setAlbum] = useState(false)
   const [loadedFull, setLoadedFull] = useState(false)
@@ -34,9 +39,11 @@ export default function Viewer({ id, list, lib, me, onOpen, onClose, onChanged }
   const here = i >= 0 ? list[i] : null
   const prev = i > 0 ? list[i - 1] : null
   const next = i >= 0 && i + 1 < list.length ? list[i + 1] : null
+  useEffect(() => { setDir(lastI.current < 0 || i < 0 ? '' : i > lastI.current ? 'next' : i < lastI.current ? 'prev' : ''); lastI.current = i }, [i])
+  const widths = viewerWidths({ w: window.innerWidth, h: window.innerHeight }, window.devicePixelRatio, zoom)
 
   useEffect(() => {
-    setD(null); setErr(''); setZoom(1); setPan({ x: 0, y: 0 }); setLoadedFull(false)
+    setD(null); setErr(''); setView({ zoom: 1, x: 0, y: 0 }); setLoadedFull(false)
     let live = true
     api.photo(id).then((r) => { if (live) setD(r) }).catch((e) => { if (live) setErr(why(e)) })
     stage.current?.focus({ preventScroll: true })
@@ -45,8 +52,9 @@ export default function Viewer({ id, list, lib, me, onOpen, onClose, onChanged }
 
   // Having the next picture ready makes stepping feel instant.
   useEffect(() => {
-    for (const p of [next, prev]) if (p?.kind === 'photo') void pics.url(p.id, 1280, 'thumbnail').then((u) => { new Image().src = u }).catch(() => {})
-  }, [next?.id, prev?.id]) // eslint-disable-line react-hooks/exhaustive-deps
+    const ahead = [list[i + 1], list[i - 1], list[i + 2]]
+    for (const p of ahead) if (p?.kind === 'photo') void pics.url(p.id, widths.preview, 'thumbnail').then((u) => { new Image().src = u }).catch(() => {})
+  }, [i, list]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const kind = d?.kind ?? here?.kind
   // Slideshow: a stopped one stays put; clips are skipped over.
@@ -82,7 +90,11 @@ export default function Viewer({ id, list, lib, me, onOpen, onClose, onChanged }
   const clipTried = useRef(false)
   useEffect(() => { clipTried.current = false }, [id])
 
-  const zoomBy = (f: number) => setZoom((z) => { const n = Math.min(8, Math.max(1, z * f)); if (n === 1) setPan({ x: 0, y: 0 }); return n })
+  const size = () => { const r = stage.current?.getBoundingClientRect(); return { w: r?.width || window.innerWidth, h: r?.height || window.innerHeight } }
+  // Zoom about the middle (the buttons and keys) or about a point (the wheel, a double tap, two fingers).
+  const zoomBy = (f: number, at = { x: 0, y: 0 }) => setView((v) => zoomAt(v, f, at, size()))
+  const panBy = (dx: number, dy: number) => setView((v) => keep({ ...v, x: v.x + dx, y: v.y + dy }, size()))
+  const point = (e: { clientX: number; clientY: number }) => fromMiddle({ x: e.clientX, y: e.clientY }, stage.current!.getBoundingClientRect())
   const toggleFav = async () => {
     if (!d || !me.canReact) return
     const on = !d.favorite
@@ -111,55 +123,85 @@ export default function Viewer({ id, list, lib, me, onOpen, onClose, onChanged }
     if ((e.target as HTMLElement).closest('.wp-dialog, .wp-info, input, select, textarea')) return
     const onStage = e.target === stage.current
     switch (e.key) {
-      case 'ArrowLeft': if (onStage || zoom === 1) { e.preventDefault(); if (zoom > 1) setPan((p) => ({ ...p, x: p.x + 80 })); else if (prev) onOpen(prev.id) } break
-      case 'ArrowRight': if (onStage || zoom === 1) { e.preventDefault(); if (zoom > 1) setPan((p) => ({ ...p, x: p.x - 80 })); else if (next) onOpen(next.id) } break
-      case 'ArrowUp': if (onStage && zoom > 1) { e.preventDefault(); setPan((p) => ({ ...p, y: p.y + 80 })) } break
+      case 'ArrowLeft': if (onStage || zoom === 1) { e.preventDefault(); if (zoom > 1) panBy(80, 0); else if (prev) onOpen(prev.id) } break
+      case 'ArrowRight': if (onStage || zoom === 1) { e.preventDefault(); if (zoom > 1) panBy(-80, 0); else if (next) onOpen(next.id) } break
+      case 'ArrowUp': if (onStage && zoom > 1) { e.preventDefault(); panBy(0, 80) } break
       case 'ArrowDown':
         if (onStage) {
           e.preventDefault()
-          if (zoom > 1) setPan((p) => ({ ...p, y: p.y - 80 }))
+          if (zoom > 1) panBy(0, -80)
           else stage.current?.parentElement?.querySelector<HTMLElement>('.wp-v-bar button')?.focus()
         }
         break
       case '+': case '=': zoomBy(1.5); break
       case '-': zoomBy(1 / 1.5); break
+      case 'Home': if (zoom === 1 && list.length) { e.preventDefault(); onOpen(list[0].id) } break
+      case 'End': if (zoom === 1 && list.length) { e.preventDefault(); onOpen(list[list.length - 1].id) } break
+      case '0': setView({ zoom: 1, x: 0, y: 0 }); break
       case 'i': setInfo((o) => !o); break
       case 'f': void toggleFav(); break
       case ' ': case 'Enter': if (onStage) { e.preventDefault(); if (kind === 'video') void host().play({ item: String(id) }); else setSlide(toggleSlide) } break
-      case 'Escape': case 'GoBack': case 'BrowserBack': e.preventDefault(); e.stopPropagation(); onClose(); break
+      case 'Escape': case 'GoBack': case 'BrowserBack': e.preventDefault(); e.stopPropagation(); if (info) setInfo(false); else if (zoom > 1) setView({ zoom: 1, x: 0, y: 0 }); else onClose(); break
+      case 'Tab': trap(e); break
     }
   }
-  // Mouse: drag pans a zoomed picture, the wheel zooms. Touch: swipe to step.
+  // The viewer is modal: Tab stays among its own buttons.
+  const trap = (e: React.KeyboardEvent) => {
+    const root = (e.currentTarget as HTMLElement)
+    const f = [...root.querySelectorAll<HTMLElement>('button:not([disabled]), select, [tabindex="0"], input')].filter((x) => x.offsetParent !== null)
+    if (!f.length) return
+    const first = f[0], last = f[f.length - 1], now = document.activeElement
+    if (e.shiftKey && now === first) { e.preventDefault(); last.focus() }
+    else if (!e.shiftKey && now === last) { e.preventDefault(); first.focus() }
+  }
+  // Mouse: drag pans a zoomed picture, the wheel zooms about the pointer. Touch: swipe to step, two fingers zoom.
   const drag = useRef<{ x: number; y: number; px: number; py: number } | null>(null)
+  const touches = useRef(new Map<number, { x: number; y: number }>())
+  const pinch = useRef<{ gap: number } | null>(null)
   const swipe = useRef<number | null>(null)
   const title = d?.title ?? here?.title
   return (
     <div className="wp-viewer" role="dialog" aria-modal="true" aria-label={title || 'Picture'} onKeyDown={onKey}>
       <div className="wp-stage" ref={stage} tabIndex={0} aria-label="Picture. Left and right step, OK starts a slideshow."
-        onWheel={(e) => { if (kind === 'photo') zoomBy(e.deltaY < 0 ? 1.25 : 0.8) }}
-        onDoubleClick={() => setZoom((z) => { if (z > 1) { setPan({ x: 0, y: 0 }); return 1 } return 2.5 })}
+        onWheel={(e) => { if (kind === 'photo') zoomBy(e.deltaY < 0 ? 1.25 : 0.8, point(e)) }}
+        onDoubleClick={(e) => { if (kind === 'photo') setView((v) => toggleAt(v, point(e), size())) }}
         onPointerEnter={() => holder.current?.enter()} onPointerLeave={() => holder.current?.leave()}
-        onPointerDown={(e) => { holder.current?.press(); if (zoom > 1) { drag.current = { x: e.clientX, y: e.clientY, px: pan.x, py: pan.y }; (e.target as Element).setPointerCapture?.(e.pointerId) } }}
-        onPointerMove={(e) => { if (drag.current) setPan({ x: drag.current.px + e.clientX - drag.current.x, y: drag.current.py + e.clientY - drag.current.y }) }}
-        onPointerUp={() => { drag.current = null; holder.current?.release() }}
+        onPointerDown={(e) => {
+          holder.current?.press()
+          touches.current.set(e.pointerId, { x: e.clientX, y: e.clientY })
+          if (touches.current.size === 2) { const [a, b] = [...touches.current.values()]; pinch.current = { gap: fingers(a, b).gap }; drag.current = null; return }
+          if (zoom > 1) { drag.current = { x: e.clientX, y: e.clientY, px: pan.x, py: pan.y }; (e.target as Element).setPointerCapture?.(e.pointerId) }
+        }}
+        onPointerMove={(e) => {
+          if (touches.current.has(e.pointerId)) touches.current.set(e.pointerId, { x: e.clientX, y: e.clientY })
+          if (pinch.current && touches.current.size === 2) {
+            const [a, b] = [...touches.current.values()]
+            const f = fingers(a, b)
+            if (pinch.current.gap > 0 && f.gap > 0) { const k = f.gap / pinch.current.gap; pinch.current = { gap: f.gap }; zoomBy(k, point({ clientX: f.mid.x, clientY: f.mid.y })) }
+            return
+          }
+          if (drag.current) setView((v) => keep({ ...v, x: drag.current!.px + e.clientX - drag.current!.x, y: drag.current!.py + e.clientY - drag.current!.y }, size()))
+        }}
+        onPointerUp={(e) => { touches.current.delete(e.pointerId); if (touches.current.size < 2) pinch.current = null; drag.current = null; holder.current?.release() }}
+        onPointerCancel={(e) => { touches.current.delete(e.pointerId); pinch.current = null; drag.current = null; holder.current?.release() }}
         onTouchStart={(e) => { swipe.current = e.touches.length === 1 ? e.touches[0].clientX : null }}
         onTouchEnd={(e) => {
-          if (swipe.current === null || zoom > 1) return
+          if (swipe.current === null || zoom > 1 || pinch.current) return
           const dx = e.changedTouches[0].clientX - swipe.current
           if (dx > 60 && prev) onOpen(prev.id); else if (dx < -60 && next) onOpen(next.id)
         }}>
         {err && <div className="wp-msg" role="alert">{err}</div>}
         {kind === 'video' && (
           <div className="wp-video">
-            <Pic id={id} width={1280} className="wp-img" near={0} />
+            <Pic id={id} width={widths.preview} className="wp-img" near={0} />
             <button className="btn primary wp-playbtn" onClick={() => void host().play({ item: String(id) })}><IconPlay size={20} /> Play</button>
           </div>
         )}
         {kind === 'photo' && (
-          <div className="wp-img-wrap" style={{ transform: `translate(${pan.x}px, ${pan.y}px) scale(${zoom})` }}>
+          <div className="wp-img-wrap" data-dir={dir} style={{ transform: `translate(${pan.x}px, ${pan.y}px) scale(${zoom})` }}>
             {/* A sharp preview first, then the full picture. */}
-            <Pic id={id} width={1280} className="wp-img under" near={0} style={{ visibility: loadedFull ? 'hidden' : 'visible' }} />
-            <FullPicture id={id} alt={title || ''} onLoad={() => setLoadedFull(true)} />
+            <Pic id={id} width={widths.preview} className="wp-img under" near={0} style={{ visibility: loadedFull ? 'hidden' : 'visible' }} />
+            <FullPicture id={id} width={widths.full} alt={title || ''} onLoad={() => setLoadedFull(true)} />
             {plan === 'inline' && moving && clip && <video className="wp-img wp-motion" src={clip} autoPlay muted loop playsInline aria-hidden="true"
               onError={() => { if (!clipTried.current) { clipTried.current = true; void askClip(() => true) } }} />}
           </div>
@@ -167,9 +209,10 @@ export default function Viewer({ id, list, lib, me, onOpen, onClose, onChanged }
         {prev && <button className="wp-nav prev" onClick={() => onOpen(prev.id)} aria-label="Previous picture"><IconLeft size={32} /></button>}
         {next && <button className="wp-nav next" onClick={() => onOpen(next.id)} aria-label="Next picture"><IconRight size={32} /></button>}
       </div>
+      <div className="sr-only" role="status" aria-live="polite">{i >= 0 ? `Picture ${i + 1} of ${list.length}${title ? `: ${title}` : ''}` : ''}</div>
       <div className="wp-v-bar" role="toolbar" aria-label="Picture actions">
         <button className="ibtn" onClick={onClose} aria-label="Close" title="Close (Esc)"><IconClose /></button>
-        <div className="wp-v-title"><b>{title}</b>{d && <span>{takenDate(d.takenAt)}{d.takenAt > 0 ? `, ${takenTime(d.takenAt)}` : ''}</span>}</div>
+        <div className="wp-v-title"><b>{title}</b>{d && <span>{takenDate(d.takenAt)}{d.takenAt > 0 ? `, ${takenTime(d.takenAt)}` : ''}{i >= 0 && list.length > 1 ? ` · ${i + 1} of ${list.length}` : ''}</span>}</div>
         {me.canReact && <button className={'ibtn' + (d?.favorite ? ' on' : '')} onClick={() => void toggleFav()} aria-pressed={!!d?.favorite} aria-label="Favourite" title="Favourite (F)">{d?.favorite ? '♥' : '♡'}</button>}
         {plan === 'inline' && <button className={'btn sm wp-live' + (moving ? ' primary' : '')} onClick={toggleMotion} aria-pressed={moving}
           onPointerDown={() => { held.current = false; buttonHolder.current?.press() }} onPointerUp={() => buttonHolder.current?.release()}
@@ -194,18 +237,25 @@ export default function Viewer({ id, list, lib, me, onOpen, onClose, onChanged }
   )
 }
 
-/** The full picture at the widest the host gives. */
-function FullPicture({ id, alt, onLoad }: { id: number; alt: string; onLoad: () => void }) {
+/** The full picture at the width asked. A wider one (zoomed in) replaces the first only once it has loaded, so the picture never blinks. */
+function FullPicture({ id, width, alt, onLoad }: { id: number; width: number; alt: string; onLoad: () => void }) {
   const [src, setSrc] = useState('')
   const tried = useRef(false)
+  useEffect(() => { setSrc('') }, [id])
   useEffect(() => {
     tried.current = false
     let live = true
-    void pics.url(id, 4096, 'poster').then((u) => { if (live) setSrc(u) }).catch(() => {})
+    void pics.url(id, width, 'poster').then((u) => {
+      if (!live) return
+      const img = new Image()
+      img.onload = () => { if (live) { setSrc(u); } }
+      img.onerror = () => { if (live) setSrc(u) } // the page's own img then tries again once
+      img.src = u
+    }).catch(() => {})
     return () => { live = false }
-  }, [id])
+  }, [id, width])
   return src ? <img className="wp-img" src={src} alt={alt} draggable={false} onLoad={onLoad}
-    onError={() => { if (!tried.current) { tried.current = true; void pics.url(id, 4096, 'poster', true).then(setSrc).catch(() => {}) } }} /> : null
+    onError={() => { if (!tried.current) { tried.current = true; void pics.url(id, width, 'poster', true).then(setSrc).catch(() => {}) } }} /> : null
 }
 
 /** What the picture says about itself, as a list. */

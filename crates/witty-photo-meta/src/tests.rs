@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 WittyWilla and contributors
 
-//! The tests of the Go package, with the same inputs and the same expectations.
+//! The tests of the picture readers.
 
 use crate::pictures::*;
 use crate::tiff::tag;
@@ -171,7 +171,7 @@ fn raf_with_offset(off: u32) -> Vec<u8> {
     b
 }
 
-/// The seeds of the Go fuzz test, and many files made from them by changing, cutting and joining.
+/// Seeds of every kind, and many files made from them by changing, cutting and joining.
 #[test]
 fn fuzz_parse() {
     let seeds: Vec<Vec<u8>> = vec![

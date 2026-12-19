@@ -9,6 +9,9 @@ import { AddToAlbum, AlbumHeader, AlbumsTab, Cover, RemoveFromAlbum } from './Al
 import { why, host } from './bridge'
 import { aspect, dayKey, monthName, takenDate, yearRail } from './format'
 import { Pic } from './Pic'
+import { NAV_KEYS, move, type Key } from './gridnav'
+import { flip, range, said } from './selection'
+import { tileWidth } from './sizes'
 import { toast } from './toast'
 import { EmptyState, IconCheck, IconClose, IconPlay, IconPlus, IconRefresh, IconTag, LoadError, Spinner } from './ui'
 import Viewer from './Viewer'
@@ -48,11 +51,35 @@ export default function Library({ lib, libs, me, onPick }: { lib: api.Library; l
     else return false
     return true
   }), [viewId, albumId, folder]) // eslint-disable-line react-hooks/exhaustive-deps
-  const toggle = (id: number) => setSelected((s) => { const n = new Set(s); n.has(id) ? n.delete(id) : n.add(id); return n })
-  const stopSelecting = () => { setSelecting(false); setSelected(new Set()) }
+  const anchor = useRef<number | null>(null)
+  // One picture; with Shift, the run from the last one chosen to this one.
+  const toggle = (id: number, shift = false) => {
+    const ids = list.map((p) => p.id)
+    const from = anchor.current // read now: the updater runs later
+    setSelected((s) => (shift && from !== null ? new Set([...s, ...range(ids, from, id)]) : flip(s, [id])))
+    anchor.current = id
+  }
+  const pickMany = (ids: number[]) => setSelected((s) => flip(s, ids))
+  const startSelecting = (id?: number) => { setSelecting(true); if (id !== undefined) { setSelected(new Set([id])); anchor.current = id } }
+  const stopSelecting = () => { setSelecting(false); setSelected(new Set()); anchor.current = null }
   const setTab = (k: string) => {
     if (k === 'map') { void host().navigate({ view: 'map', params: { library: String(lib.id) } }); return }
     stopSelecting(); setSearch(''); setAlbumId(null); setFolder(null); setTabState(k)
+  }
+  // Arrow keys move between the tabs, Home and End go to the ends (the tabs pattern); a tab is chosen on Enter or Space.
+  const tabKeys = (e: React.KeyboardEvent) => {
+    const i = TABS.findIndex(([k]) => `wp-tab-${k}` === (e.target as HTMLElement).id)
+    if (i < 0) return
+    const j = e.key === 'ArrowRight' ? (i + 1) % TABS.length : e.key === 'ArrowLeft' ? (i + TABS.length - 1) % TABS.length : e.key === 'Home' ? 0 : e.key === 'End' ? TABS.length - 1 : -1
+    if (j < 0) return
+    e.preventDefault()
+    document.getElementById(`wp-tab-${TABS[j][0]}`)?.focus()
+  }
+  // Selecting: Escape stops, Ctrl or Command with A takes every picture that is loaded.
+  const selectKeys = (e: React.KeyboardEvent) => {
+    if (!selecting || (e.target as HTMLElement).closest('input, textarea, select, .wp-dialog')) return
+    if (e.key === 'Escape') { e.preventDefault(); stopSelecting() }
+    else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'a') { e.preventDefault(); setSelected(new Set(list.map((p) => p.id))) }
   }
   const filter: api.Filter = useMemo(
     () => ({ favorites: tab === 'favorites' || undefined, album: albumId ?? undefined, folder: folder ?? undefined, search: search || undefined }),
@@ -61,7 +88,7 @@ export default function Library({ lib, libs, me, onPick }: { lib: api.Library; l
   const showGrid = tab === 'timeline' || tab === 'favorites' || albumId !== null || folder !== null
   const searchBox = showGrid && albumId === null && folder === null
   return (
-    <div className="wp-lib">
+    <div className="wp-lib" onKeyDown={selectKeys}>
       <header className="wp-head">
         {libs.length > 1
           ? <select className="select wp-libpick" aria-label="Library" value={lib.id} onChange={(e) => onPick(Number(e.target.value))}>{libs.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}</select>
@@ -71,32 +98,35 @@ export default function Library({ lib, libs, me, onPick }: { lib: api.Library; l
             onKeyDown={(e) => { if (e.key === 'Enter') setSearch((e.target as HTMLInputElement).value.trim()) }} onBlur={(e) => setSearch(e.target.value.trim())} />
         )}
         <div className="wp-actions-bar">
-          {showGrid && me.canPost && <button className={'btn sm ' + (selecting ? 'primary' : 'ghost')} onClick={() => (selecting ? stopSelecting() : setSelecting(true))}>{selecting ? 'Done' : 'Select'}</button>}
+          {showGrid && me.canPost && <button className={'btn sm ' + (selecting ? 'primary' : 'ghost')} onClick={() => (selecting ? stopSelecting() : startSelecting())}>{selecting ? 'Done' : 'Select'}</button>}
           {me.admin && <ScanButton lib={lib} onDone={bump} />}
         </div>
-        <div className="seg wp-tabs" role="tablist" aria-label="View">
-          {TABS.map(([k, l]) => <button key={k} role="tab" aria-selected={tab === k && k !== 'map'} className={tab === k ? 'active' : ''} onClick={() => setTab(k)}>{l}</button>)}
+        <div className="seg wp-tabs" role="tablist" aria-label="View" onKeyDown={tabKeys}>
+          {TABS.map(([k, l]) => <button key={k} role="tab" id={`wp-tab-${k}`} aria-controls="wp-panel" tabIndex={tab === k ? 0 : -1} aria-selected={tab === k && k !== 'map'} className={tab === k ? 'active' : ''} onClick={() => setTab(k)}>{l}</button>)}
         </div>
       </header>
       {selecting && (
         <div className="wp-selbar" role="toolbar" aria-label="Selected pictures">
           <b>{selected.size} selected</b>
+          <span className="sr-only" role="status" aria-live="polite">{said(selected.size)}</span>
           <button className="btn sm" disabled={!selected.size} onClick={() => setAdding(true)}><IconPlus size={16} /> Add to album</button>
           {albumId !== null && <RemoveFromAlbum album={albumId} ids={[...selected]} onDone={() => { stopSelecting(); bump() }} />}
           <button className="btn sm ghost" onClick={stopSelecting}><IconClose size={16} /> Clear</button>
         </div>
       )}
+      <div id="wp-panel" role="tabpanel" aria-labelledby={`wp-tab-${tab}`}>
       {tab === 'albums' && albumId === null && <AlbumsTab lib={lib} me={me} refresh={refresh} onOpen={setAlbumId} />}
       {albumId !== null && <AlbumHeader id={albumId} lib={lib} me={me} onBack={() => setAlbumId(null)} onChanged={bump} />}
       {tab === 'folders' && folder === null && <FoldersTab lib={lib} onOpen={setFolder} />}
       {folder !== null && <div className="wp-sub"><button className="btn sm ghost" onClick={() => setFolder(null)}>‹ Folders</button><h2>{folder || 'Top folder'}</h2></div>}
       {tab === 'people' && <PeoplePlaces />}
-      {showGrid && <Timeline key={JSON.stringify(filter) + '|' + lib.id + '|' + refresh} lib={lib} filter={filter} open={open} selecting={selecting} selected={selected} toggle={toggle} onList={setList}
+      {showGrid && <Timeline key={JSON.stringify(filter) + '|' + lib.id + '|' + refresh} lib={lib} filter={filter} open={open} selecting={selecting} selected={selected} toggle={toggle} pickMany={pickMany} longPress={me.canPost ? startSelecting : undefined} onList={setList}
         empty={tab === 'favorites' ? ['No favorites yet', 'Press the heart on a picture to keep it here.']
           : albumId !== null ? ['This album is empty', me.canPost ? 'Choose Select on the timeline, pick pictures, then Add to album.' : 'Pictures appear here once they are added to the album.']
           : search ? ['Nothing matched', "Try other words: a picture's name, folder or camera."]
           : folder !== null ? ['This folder is empty', ''] : ['No pictures yet', "Pictures appear here from this library's folders, after a scan."]} />}
-      {viewId !== null && <Viewer key={viewId} id={viewId} list={list} lib={lib} me={me} onOpen={setViewId} onClose={closeViewer} onChanged={bump} />}
+      </div>
+      {viewId !== null && <Viewer id={viewId} list={list} lib={lib} me={me} onOpen={setViewId} onClose={closeViewer} onChanged={bump} />}
       {adding && <AddToAlbum lib={lib} me={me} ids={[...selected]} onClose={() => setAdding(false)} onDone={() => { setAdding(false); stopSelecting(); bump() }} />}
     </div>
   )
@@ -104,8 +134,10 @@ export default function Library({ lib, libs, me, onPick }: { lib: api.Library; l
 
 // ---------------------------------------------------------------- timeline
 
-function Timeline({ lib, filter, open, selecting, selected, toggle, onList, empty }: {
-  lib: api.Library; filter: api.Filter; open: (id: number) => void; selecting: boolean; selected: Set<number>; toggle: (id: number) => void; onList: (l: api.Photo[]) => void; empty: [string, string]
+type Choosing = { selecting: boolean; selected: Set<number>; toggle: (id: number, shift?: boolean) => void; pickMany: (ids: number[]) => void; longPress?: (id: number) => void }
+
+function Timeline({ lib, filter, open, selecting, selected, toggle, pickMany, longPress, onList, empty }: Choosing & {
+  lib: api.Library; filter: api.Filter; open: (id: number) => void; onList: (l: api.Photo[]) => void; empty: [string, string]
 }) {
   const [months, setMonths] = useState<api.Month[] | null>(null)
   const [failed, setFailed] = useState(false)
@@ -131,14 +163,30 @@ function Timeline({ lib, filter, open, selecting, selected, toggle, onList, empt
   useEffect(() => {
     if (months) onList(months.flatMap((m) => loaded[m.ym] || []))
   }, [months, loaded, onList])
+  const gridKeys = useCallback((e: React.KeyboardEvent<HTMLElement>) => {
+    if (!NAV_KEYS.includes(e.key) || e.ctrlKey || e.metaKey || e.altKey) return
+    const here = (e.target as HTMLElement).closest<HTMLElement>('.wp-tile')
+    if (!here) return
+    const tiles = [...e.currentTarget.querySelectorAll<HTMLElement>('.wp-tile')]
+    const at = tiles.indexOf(here)
+    // Only the tiles near this one are measured: a library may have tens of thousands.
+    const lo = Math.max(0, at - 150), hi = Math.min(tiles.length, at + 151)
+    const rects = tiles.slice(lo, hi).map((t) => t.getBoundingClientRect())
+    const to = move(rects, at - lo, e.key as Key)
+    if (to < 0) return
+    e.preventDefault()
+    const t = tiles[lo + to]
+    t.focus({ preventScroll: true })
+    t.scrollIntoView({ block: 'nearest', behavior: 'instant' as ScrollBehavior })
+  }, [])
   const rail = useMemo(() => yearRail(months || []), [months])
   if (failed) return <LoadError what="These pictures" onRetry={() => setTries((t) => t + 1)} />
   if (!months) return <Spinner />
   if (!months.length) return <EmptyState title={empty[0]} text={empty[1] || undefined} />
   return (
     <div className="wp-timeline">
-      <div className="wp-months">
-        {months.map((m) => <MonthSection key={m.ym} month={m} photos={loaded[m.ym]} load={load} open={open} selecting={selecting} selected={selected} toggle={toggle} />)}
+      <div className="wp-months" onKeyDown={gridKeys}>
+        {months.map((m) => <MonthSection key={m.ym} month={m} photos={loaded[m.ym]} load={load} open={open} selecting={selecting} selected={selected} toggle={toggle} pickMany={pickMany} longPress={longPress} />)}
       </div>
       {rail.length > 1 && (
         <nav className="wp-rail" aria-label="Jump to a year">
@@ -149,8 +197,8 @@ function Timeline({ lib, filter, open, selecting, selected, toggle, onList, empt
   )
 }
 
-function MonthSection({ month, photos, load, open, selecting, selected, toggle }: {
-  month: api.Month; photos?: api.Photo[]; load: (ym: number) => Promise<void>; open: (id: number) => void; selecting: boolean; selected: Set<number>; toggle: (id: number) => void
+function MonthSection({ month, photos, load, open, selecting, selected, toggle, pickMany, longPress }: Choosing & {
+  month: api.Month; photos?: api.Photo[]; load: (ym: number) => Promise<void>; open: (id: number) => void
 }) {
   const ref = useRef<HTMLElement | null>(null)
   const asked = useRef(false)
@@ -180,21 +228,33 @@ function MonthSection({ month, photos, load, open, selecting, selected, toggle }
       <h2 className="wp-month-h"><button className="wp-month-btn" onClick={ask} onFocus={ask}>{monthName(month.ym)}</button><span className="muted">{month.count.toLocaleString()}</span></h2>
       {!photos ? <div className="wp-month-wait" style={{ height: estimate }} /> : days.map((d) => (
         <div key={d.day} className="wp-day">
-          <h3>{takenDate(d.items[0].takenAt)}</h3>
-          <div className="wp-grid">{d.items.map((p) => <Tile key={p.id} p={p} open={open} selecting={selecting} on={selected.has(p.id)} toggle={toggle} />)}</div>
+          <h3>{takenDate(d.items[0].takenAt)}
+            {selecting && <button type="button" className="btn sm ghost wp-day-pick" onClick={() => pickMany(d.items.map((p) => p.id))} aria-label={`${d.items.every((p) => selected.has(p.id)) ? 'Unselect' : 'Select'} all ${d.items.length} on ${takenDate(d.items[0].takenAt)}`}>{d.items.every((p) => selected.has(p.id)) ? 'Unselect day' : 'Select day'}</button>}
+          </h3>
+          <div className="wp-grid">{d.items.map((p) => <Tile key={p.id} p={p} open={open} selecting={selecting} on={selected.has(p.id)} toggle={toggle} longPress={longPress} />)}</div>
         </div>
       ))}
     </section>
   )
 }
 
-function Tile({ p, open, selecting, on, toggle }: { p: api.Photo; open: (id: number) => void; selecting: boolean; on: boolean; toggle: (id: number) => void }) {
+function Tile({ p, open, selecting, on, toggle, longPress }: { p: api.Photo; open: (id: number) => void; selecting: boolean; on: boolean; toggle: (id: number, shift?: boolean) => void; longPress?: (id: number) => void }) {
   const a = aspect(p.width, p.height)
+  const held = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+  const pressed = useRef(false) // the press that started selecting ends with a click that must not choose again
+  const cancel = () => clearTimeout(held.current)
+  // Touch: pressing and holding starts choosing, with this picture chosen.
+  const down = (e: React.PointerEvent) => {
+    if (e.pointerType !== 'touch' || selecting || !longPress) return
+    held.current = setTimeout(() => { pressed.current = true; longPress(p.id) }, 450)
+  }
   // Row-filling without measuring: each tile grows in proportion to its shape.
   return (
     <button type="button" data-id={p.id} className={'wp-tile' + (on ? ' on' : '')} style={{ flexGrow: a, flexBasis: a * ROW_HEIGHT }} aria-pressed={selecting ? on : undefined}
-      aria-label={`${p.kind === 'video' ? 'Video' : 'Picture'} ${p.title}, ${takenDate(p.takenAt)}`} onClick={() => (selecting ? toggle(p.id) : open(p.id))}>
-      <Pic id={p.id} width={480} label={p.title} />
+      aria-label={`${p.kind === 'video' ? 'Video' : 'Picture'} ${p.title}, ${takenDate(p.takenAt)}${p.raw ? ', RAW' : ''}${p.favorite ? ', favourite' : ''}`}
+      onPointerDown={down} onPointerUp={cancel} onPointerLeave={cancel} onPointerCancel={cancel} onContextMenu={(e) => { if (longPress && !selecting) e.preventDefault() }}
+      onClick={(e) => { if (pressed.current) { pressed.current = false; return } if (selecting) toggle(p.id, e.shiftKey); else open(p.id) }}>
+      <Pic id={p.id} width={tileWidth(a, ROW_HEIGHT, window.devicePixelRatio)} label={p.title} />
       {p.kind === 'video' && <span className="wp-badge"><IconPlay size={14} /></span>}
       {p.raw && <span className="wp-badge corner">RAW</span>}
       {p.favorite && <span className="wp-fav" aria-hidden="true">♥</span>}
