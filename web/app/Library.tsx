@@ -55,7 +55,8 @@ export default function Library({ lib, libs, me, onPick }: { lib: api.Library; l
   // One picture; with Shift, the run from the last one chosen to this one.
   const toggle = (id: number, shift = false) => {
     const ids = list.map((p) => p.id)
-    setSelected((s) => (shift && anchor.current !== null ? new Set([...s, ...range(ids, anchor.current, id)]) : flip(s, [id])))
+    const from = anchor.current // read now: the updater runs later
+    setSelected((s) => (shift && from !== null ? new Set([...s, ...range(ids, from, id)]) : flip(s, [id])))
     anchor.current = id
   }
   const pickMany = (ids: number[]) => setSelected((s) => flip(s, ids))
