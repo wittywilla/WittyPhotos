@@ -210,6 +210,7 @@ try {
   assert.equal(await title(), stopped, 'a stopped slideshow stays put')
   // Zoom: the wheel zooms about the pointer, and Escape zooms out before it closes anything.
   const scale = () => run("(() => { const m = /scale\\(([\\d.]+)\\)/.exec(document.querySelector('.wp-img-wrap')?.style.transform ?? ''); return m ? Number(m[1]) : 0 })()", view)
+  await run("document.querySelector('.wp-viewer').dispatchEvent(new KeyboardEvent('keydown', { key: 'i', bubbles: true }))", view) // the details were open: close them
   await run("document.querySelector('.wp-stage').dispatchEvent(new WheelEvent('wheel', { deltaY: -100, clientX: 900, clientY: 300, bubbles: true }))", view)
   await until('the wheel zooms in', async () => (await scale()) > 1)
   await run("document.querySelector('.wp-viewer').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))", view)
