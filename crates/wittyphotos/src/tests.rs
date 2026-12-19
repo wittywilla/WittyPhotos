@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 WittyWilla and contributors
 
-//! The tests of the Go module, with the same inputs and the same expectations, over a stand-in for
+//! The module's tests, over a stand-in for
 //! the server's Host API: two photo libraries (1 and 2) and a films library (9), the items in them,
 //! who may see which, the accounts, and the module's settings.
 
@@ -504,12 +504,6 @@ fn valid_map_tiles_and_credit() {
     assert!(!valid_map_tiles(&format!("https://tile.openstreetmap.org/{}{{z}}/{{x}}/{{y}}", "a".repeat(400))));
     assert!(!valid_map_credit("a\nb") && !valid_map_credit(&"a".repeat(201)) && valid_map_credit("© OpenStreetMap contributors"));
     assert_eq!(online_map(&BTreeMap::new()), MapSource::default());
-}
-
-/// The Go test's name for the same checks.
-#[test]
-fn valid_map_tiles_checks() {
-    valid_map_tiles_and_credit();
 }
 
 #[tokio::test]
@@ -1186,7 +1180,7 @@ async fn original_is_passed_on_and_capped() {
 }
 
 #[test]
-fn problems_carry_the_old_words() {
+fn problems_are_problem_json() {
     use witty::web::IntoResponse;
     let r = Fail::new(409, "PHOTOS409", "too many").into_response();
     assert_eq!(r.status().as_u16(), 409);
