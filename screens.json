@@ -560,6 +560,7 @@
       "yields": [
         "view"
       ],
+      "cardStyle": "tile",
       "paged": false
     },
     {
@@ -587,6 +588,7 @@
       "yields": [
         "view"
       ],
+      "cardStyle": "tile",
       "paged": false
     },
     {
@@ -599,6 +601,7 @@
       "yields": [
         "view"
       ],
+      "cardStyle": "tile",
       "paged": false
     }
   ],
@@ -612,14 +615,12 @@
           "name": "name",
           "type": "string",
           "label": "Name",
-          "required": true,
-          "maxLength": 200
+          "required": true
         },
         {
           "name": "description",
           "type": "string",
-          "label": "Description",
-          "maxLength": 4000
+          "label": "Description"
         },
         {
           "name": "shared",
@@ -637,14 +638,12 @@
           "name": "name",
           "type": "string",
           "label": "Name",
-          "required": true,
-          "maxLength": 200
+          "required": true
         },
         {
           "name": "description",
           "type": "string",
-          "label": "Description",
-          "maxLength": 4000
+          "label": "Description"
         },
         {
           "name": "shared",
@@ -667,8 +666,7 @@
           "name": "album",
           "type": "string",
           "label": "Album",
-          "required": true,
-          "maxLength": 20
+          "required": true
         }
       ]
     },
@@ -681,8 +679,7 @@
           "name": "album",
           "type": "string",
           "label": "Album",
-          "required": true,
-          "maxLength": 20
+          "required": true
         }
       ]
     },

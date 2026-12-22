@@ -1775,17 +1775,8 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "required": [
-                    "items"
-                  ],
-                  "properties": {
-                    "items": {
-                      "type": "object",
-                      "description": "By item id: `favourite` and `albums` (docs/DATA.md)."
-                    }
-                  }
-                }
+                  "$ref": "#/components/schemas/Kept"
+}
               }
             }
           },
@@ -1816,23 +1807,14 @@
         "summary": "Takes in what was exported.",
         "description": "Albums are joined by name and made private. What is of pictures the person may not see is left out.",
         "x-witty-auth": "user",
-        "x-witty-max-body": "32MB",
+        "x-witty-max-body": 33554432,
         "requestBody": {
           "required": true,
           "content": {
             "application/json": {
               "schema": {
-                "type": "object",
-                "required": [
-                  "items"
-                ],
-                "properties": {
-                  "items": {
-                    "type": "object",
-                    "description": "By item id: `favourite` and `albums` (docs/DATA.md)."
-                  }
-                }
-              }
+                "$ref": "#/components/schemas/Kept"
+}
             }
           }
         },
@@ -1841,14 +1823,7 @@
             "description": "How many things were added.",
             "content": {
               "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "taken": {
-                      "type": "integer"
-                    }
-                  }
-                }
+                "schema": {"$ref": "#/components/schemas/KeptTaken"}
               }
             }
           },
@@ -1898,6 +1873,8 @@
   },
   "components": {
     "schemas": {
+      "KeptTaken": {"type": "object", "properties": {"taken": {"type": "integer"}}},
+      "Kept": {"type": "object", "required": ["items"], "properties": {"items": {"type": "object", "description": "By item id: `favourite` and `albums` (docs/DATA.md)."}}},
       "Album": {
         "type": "object",
         "required": [
