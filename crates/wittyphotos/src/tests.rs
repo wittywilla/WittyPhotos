@@ -102,8 +102,8 @@ impl Hosting for FakeHost {
             .collect())
     }
 
-    async fn users(&self) -> HashMap<i64, String> {
-        [(1, "admin"), (2, "ann"), (3, "bob"), (4, "kid")].into_iter().map(|(i, n)| (i, n.to_owned())).collect()
+    async fn users(&self) -> HashMap<String, String> {
+        [("1", "admin"), ("2", "ann"), ("3", "bob"), ("4", "kid")].into_iter().map(|(i, n)| (i.to_owned(), n.to_owned())).collect()
     }
 
     async fn settings(&self) -> Result<BTreeMap<String, Value>, Fail> {
@@ -168,12 +168,12 @@ const NOBODY: P = P { id: 0, admin: false, kind: "", limited: false };
 impl P {
     fn person(&self) -> Option<Person> {
         (self.id > 0).then(|| Person {
-            id: self.id,
+            id: self.id.to_string(),
             name: format!("person {}", self.id),
             admin: self.admin,
             profile: Some(self.kind.to_owned()).filter(|k| !k.is_empty()),
-            limits: vec![],
             limited: self.limited,
+            ..Person::default()
         })
     }
 }
@@ -513,7 +513,7 @@ async fn events_forget() {
     ta.make(&BOB, 1, "Bob's", true).await;
     ta.make(&BOB, 2, "Bob's work", true).await;
     // An account that goes, and a library an administrator removes; other events change nothing.
-    ta.state.heard("user.deleted", &json!({"user": 2})).unwrap();
+    ta.state.heard("user.deleted", &json!({"user": "2"})).unwrap();
     ta.state.heard("something.else", &json!({"user": 3})).unwrap();
     ta.state.heard("library.removed", &json!({"library": "1", "kind": "movies"})).unwrap();
     assert_eq!(
@@ -548,7 +548,7 @@ async fn sources() {
     let al = ta.make(&ANN, 1, "Holiday", true).await;
     ta.call("POST", &format!("/albums/{}/items", al.id), &ANN, Some(json!({"ids": [3, 4, 5]}))).await;
     let db = ta.state.db().unwrap();
-    let bob = Who { id: 3, kind: "adult".into(), ..Who::default() };
+    let bob = Who { id: "3".into(), kind: "adult".into(), ..Who::default() };
     ta.hide(3, &[4]);
     let host = FakeHost { server: ta.server.clone(), user: 3 };
     let req = |pairs: &[(&str, Value)], limit: Option<i64>| SourceRequest {
@@ -620,7 +620,7 @@ fn who_is_asking() {
     assert_eq!(who_of(None).unwrap_err().status, 401);
     let ann = ANN.person();
     let w = who_of(ann.as_ref()).unwrap();
-    assert!(w.can_post() && !w.limited && w.id == 2);
+    assert!(w.can_post() && !w.limited && w.id == "2");
     for (u, can) in [(ADMIN, true), (KID, false), (GUEST, false), (P { kind: "", ..ANN }, true)] {
         assert_eq!(who_of(u.person().as_ref()).unwrap().can_post(), can, "{}", u.kind);
     }
@@ -726,7 +726,13 @@ fn entries_read_what_the_server_says() {
         library: "2".into(),
         kind: "photo".into(),
         title: "Beach".into(),
-        files: vec![ItemFile { index: 0, name: "Trip/Day1/IMG_7.NEF".into(), size: 99, mime: None, path: "Trip/Day1/IMG_7.NEF".into() }],
+        files: vec![ItemFile {
+            index: 0,
+            name: "Trip/Day1/IMG_7.NEF".into(),
+            size: 99,
+            path: "Trip/Day1/IMG_7.NEF".into(),
+            ..Default::default()
+        }],
         fields: fields(&[
             ("wittyphotos.taken", json!("2021-03-10T09:00:00")),
             ("wittyphotos.latitude", json!(48.5)),
@@ -813,7 +819,11 @@ async fn me() {
     for (u, post, react) in [(ANN, true, true), (KID, false, true), (GUEST, false, false), (ADMIN, true, true)] {
         let (code, v) = ta.call("GET", "/me", &u, None).await;
         assert!(
-            code == 200 && v["id"] == u.id && v["canPost"] == post && v["canReact"] == react && v["admin"] == u.admin,
+            code == 200
+                && v["id"].as_str() == Some(u.id.to_string().as_str())
+                && v["canPost"] == post
+                && v["canReact"] == react
+                && v["admin"] == u.admin,
             "{} {v}",
             u.kind
         );
@@ -897,7 +907,7 @@ async fn favourites() {
     assert_eq!(ta.call("GET", &format!("/photos?library=2&album={}", al.id), &BOB, None).await.0, 404, "a private album");
     assert_eq!(ta.call("GET", &format!("/photos?library=1&album={}", al.id), &ANN, None).await.0, 404, "an album of another library");
     // The account goes, and so do its favourites, and a library the server lost takes its own.
-    ta.state.heard("user.deleted", &json!({"user": 3})).unwrap();
+    ta.state.heard("user.deleted", &json!({"user": "3"})).unwrap();
     assert_eq!(fav(BOB).await, Vec::<i64>::new());
     ta.state.heard("library.removed", &json!({"library": "2", "kind": "photos"})).unwrap();
     assert_eq!(ta.state.db().unwrap().count("SELECT COUNT(*) FROM favorites"), 0);
@@ -1100,7 +1110,9 @@ fn identify_claims_raw_files() {
 #[tokio::test]
 async fn describe_gives_what_the_server_keeps() {
     let files = FakeFiles(HashMap::from([("7".to_owned(), vec![jpeg_with_exif()]), ("8".to_owned(), vec![b"nothing here".to_vec()])]));
-    let d = scan::describe(&files, &Describe { item: "7".into(), library: "1".into(), kind: "photo".into() }).await.unwrap();
+    let d = scan::describe(&files, &Describe { item: "7".into(), library: "1".into(), kind: "photo".into(), path: "Trip/a.jpg".into() })
+        .await
+        .unwrap();
     let f = &d.fields;
     assert!(d.year.is_some_and(|y| y > 1900), "{d:?}");
     assert!(f.contains_key("make") && f.contains_key("model") && f.contains_key("taken") && f.contains_key("takenUnix"), "{f:?}");
@@ -1241,7 +1253,7 @@ fn dates_come_from_file_names() {
 #[test]
 fn entries_read_dates_and_live_photos() {
     use witty::host::ItemFile;
-    let file = |name: &str| ItemFile { index: 0, name: name.into(), size: 10, mime: None, path: name.into() };
+    let file = |name: &str| ItemFile { index: 0, name: name.into(), size: 10, path: name.into(), ..Default::default() };
     let item = |kind: &str, files: Vec<ItemFile>| witty::host::Item {
         id: "5".into(),
         library: "1".into(),

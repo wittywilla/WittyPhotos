@@ -68,9 +68,9 @@ New tests with no Go twin: `scan::tests::stems`, `tests::identify_claims_raw_fil
 
 Routes are exercised through the same functions the router calls (`routes::do_*`), over an in-memory stand-in for the Host API. `witty test` additionally runs the real process and checks every route against `api.json`.
 
-## The SDK at `ac2013e`
+## The SDK at `86125d3`
 
-`crates/wittyphotos/Cargo.toml` pins `witty` by `rev = "df31e3da47d1c3977972102b1b7aafa4735c1ef4"` (it was the branch). What changed for this module:
+`crates/wittyphotos/Cargo.toml` pins `witty` by `rev = "86125d3c35e99d0511fd0cd207973772d66d908d"` (it was the branch). What changed for this module:
 
 - `getItem` and `readItemFile` take their parameter structs (`GetItemParams`, `ReadItemFileParams`); `Item.pictures` holds picture ids, and a card's image is `images.poster.url = /api/v2/pictures/<id>` with no size (`sources.rs`, from the item's `pictures.poster`); `Person.limited`; `Identified.files`; `ItemFile.path`.
 - The bridge (`web/witty.js`, a copy of the SDK's `sdk/ts/bridge.js`): image kinds `poster | backdrop | logo | thumbnail | motion` (`photoUrls.ts` used `primary` and `thumb`); `play({ item })` (the page passed a bare id); `navigate({ view | page, params })` (it passed `{ item }` and `{ library }`); `back` handlers answer `true` when they handled it; `save`, `cast`.

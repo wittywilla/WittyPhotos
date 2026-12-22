@@ -79,7 +79,7 @@ pub async fn answer<H: Hosting>(
     source: &str,
     req: &SourceRequest,
 ) -> Result<SourceAnswer, crate::model::Fail> {
-    let Some(who) = who.filter(|w| w.id > 0) else { return Ok(SourceAnswer::default()) };
+    let Some(who) = who.filter(|w| !w.id.is_empty()) else { return Ok(SourceAnswer::default()) };
     let a = Albums { db, host, who, max_albums: crate::albums::MAX_ALBUMS_PER_ACCOUNT };
     match source {
         SOURCE_ALBUMS => {
@@ -87,7 +87,7 @@ pub async fn answer<H: Hosting>(
             if !a.photo_library(lib).await {
                 return Ok(SourceAnswer::default());
             }
-            let list = db.albums(lib, who.id)?;
+            let list = db.albums(lib, &who.id)?;
             let mut rows = vec![];
             for v in a.views(&list).await? {
                 let mut subtitle = plural(v.count, "picture", "pictures");
@@ -110,7 +110,7 @@ pub async fn answer<H: Hosting>(
                 rows.push(r);
             }
             let total = rows.len() as i64;
-            Ok(SourceAnswer { items: rows, next: None, total: Some(total) })
+            Ok(SourceAnswer { items: rows, next: None, total: Some(total), ..Default::default() })
         }
         SOURCE_ALBUM => {
             let Ok(al) = a.openable(ref_param(req, "album")).await else { return Ok(SourceAnswer::default()) };
@@ -138,7 +138,12 @@ pub async fn answer<H: Hosting>(
                 })
                 .collect();
             let more = start + page.len() < total;
-            Ok(SourceAnswer { items: rows, next: more.then(|| (start + page.len()).to_string()), total: Some(total as i64) })
+            Ok(SourceAnswer {
+                items: rows,
+                next: more.then(|| (start + page.len()).to_string()),
+                total: Some(total as i64),
+                ..Default::default()
+            })
         }
         _ => Ok(SourceAnswer::default()),
     }

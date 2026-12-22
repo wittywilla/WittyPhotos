@@ -3,7 +3,7 @@
 // WittyPhotos' own routes (api.json), as the pages call them.
 import { call } from './bridge'
 
-export type Me = { id: number; name: string; admin: boolean; canPost: boolean; canReact: boolean }
+export type Me = { id: string; name: string; admin: boolean; canPost: boolean; canReact: boolean }
 export type Library = { id: number; name: string }
 export type Photo = { id: number; title: string; kind: 'photo' | 'video'; takenAt: number; width: number; height: number; raw: boolean; favorite: boolean }
 export type PhotoDetail = Photo & {
@@ -14,7 +14,7 @@ export type PhotoDetail = Photo & {
 }
 export type Month = { ym: number; count: number }
 export type Folder = { folder: string; count: number; coverId: number }
-export type Album = { id: number; libraryId: number; ownerId: number; owner: string; name: string; description: string; shared: boolean; count: number; coverId: number }
+export type Album = { id: number; libraryId: number; ownerId: string; owner: string; name: string; description: string; shared: boolean; count: number; coverId: number }
 export type Group = { lat: number; lon: number; count: number; coverId: number; south: number; west: number; north: number; east: number; from: number; to: number }
 export type Places = { clusters: Group[]; truncated: boolean; bounds?: { south: number; west: number; north: number; east: number; count: number } }
 export type OnlineMap = { tiles: string; attribution: string; outline: boolean }
