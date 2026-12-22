@@ -153,8 +153,14 @@ pub async fn do_outline<H: Hosting>(p: &Pages<'_, H>, body: &[u8]) -> Done {
 }
 
 /// GET /me: who is looking, and what the pages may offer them.
-pub fn do_me(who: &Who) -> Done {
-    Ok((200, json!({"id": who.id, "name": who.name, "admin": who.admin, "canPost": who.can_post(), "canReact": who.kind != "guest"})))
+pub async fn do_me<H: Hosting>(host: &H, who: &Who) -> Done {
+    // With no one else there is nobody to share with, so the pages don't offer it. A host that won't say is
+    // taken to have others.
+    let others = host.users().await.len() != 1;
+    Ok((
+        200,
+        json!({"id": who.id, "name": who.name, "admin": who.admin, "canPost": who.can_post(), "canReact": who.kind != "guest", "others": others}),
+    ))
 }
 
 /// GET /libraries
@@ -274,7 +280,8 @@ async fn set_map_outline(witty::web::State(app): AppState, cx: Cx, body: Bytes) 
 }
 
 async fn get_me(cx: Cx) -> Result<Response, Fail> {
-    done(do_me(&who(&cx)?))
+    let who = who(&cx)?;
+    done(do_me(&CxHost(&cx), &who).await)
 }
 
 async fn list_libraries(witty::web::State(app): AppState, cx: Cx) -> Result<Response, Fail> {

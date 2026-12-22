@@ -6,9 +6,7 @@
 //! path: it reads the start of an item's file through the host, which checks who may.
 
 use crate::model::Fail;
-use crate::names::date_from_name;
-use crate::photos::clock_seconds;
-use serde_json::{Map, Value, json};
+use serde_json::{Map, Value};
 use std::future::Future;
 use witty::{
     Cx,
@@ -16,7 +14,8 @@ use witty::{
     module::{Describe, Described, Identified, Identify},
     web::{Body, HeaderMap, header},
 };
-use witty_photo_meta::{HEAD_LIMIT, Info, MAX_PREVIEW, RAW_HEAD_LIMIT, dimensions, is_jpeg, is_raw, parse, plan_preview};
+use witty_photo_meta::describe::{fields, stem};
+use witty_photo_meta::{HEAD_LIMIT, MAX_PREVIEW, RAW_HEAD_LIMIT, dimensions, is_jpeg, is_raw, parse, plan_preview};
 
 /// The kind of item a picture file is.
 pub const PHOTO_KIND: &str = "photo";
@@ -123,13 +122,6 @@ impl CxFiles<'_> {
     }
 }
 
-/// The part of a path before its ending, and the file's name without it.
-fn stem(path: &str) -> (&str, &str) {
-    let name_at = path.rfind('/').map_or(0, |i| i + 1);
-    let end = path[name_at..].rfind('.').filter(|&i| i > 0).map_or(path.len(), |i| name_at + i);
-    (&path[..end], &path[name_at..end])
-}
-
 /// Says whether a file is the module's: camera RAW files, which the server can't read itself.
 pub fn identify(r: &Identify) -> Identified {
     if !is_raw(&r.path) {
@@ -162,63 +154,9 @@ pub async fn describe(files: &impl Files, r: &Describe) -> Result<Described, Fai
             break;
         }
     }
-    let mut fields = fields(info.as_ref(), size);
-    let mut year = info.as_ref().and_then(|i| i.taken).map(|t| i64::from(t.year));
-    // No date in the picture: the one in its name, when it has one.
-    if !fields.contains_key("taken") {
-        let clock = list.first().and_then(|f| date_from_name(f.name.rsplit(['/', '\\']).next().unwrap_or_default()));
-        if let Some((clock, unix)) = clock.and_then(|c| Some((c.clone(), clock_seconds(&c)?))) {
-            year = clock.get(..4).and_then(|y| y.parse().ok());
-            fields.insert("taken".into(), json!(clock));
-            fields.insert("takenUnix".into(), json!(unix));
-        }
-    }
+    let name = list.first().map(|f| f.name.as_str());
+    let witty_photo_meta::describe::Described { year, fields } = witty_photo_meta::describe::describe(info.as_ref(), size, name);
     Ok(Described { title: None, year, fields: fields.into_iter().collect() })
-}
-
-/// What the server keeps of a photo: what the EXIF says, and the picture's size from its header
-/// (or, when the header doesn't say, the EXIF's).
-pub fn fields(info: Option<&Info>, size: (u32, u32)) -> Map<String, Value> {
-    let mut m = Map::new();
-    let mut put = |k: &str, v: Value| {
-        m.insert(k.to_owned(), v);
-    };
-    let text = |s: &str| (!s.is_empty()).then(|| json!(s));
-    let number = |n: f64| (n != 0.0).then(|| json!(n));
-    if let Some(i) = info {
-        if let Some(t) = i.taken {
-            let clock = format!("{:04}-{:02}-{:02}T{:02}:{:02}:{:02}", t.year, t.month, t.day, t.hour, t.minute, t.second);
-            put("taken", json!(clock));
-            put("takenUnix", json!(t.unix()));
-            if let (true, Some(o)) = (i.has_offset, t.offset) {
-                put("takenOffset", json!(o));
-            }
-        }
-        for (k, v) in [("make", text(&i.make)), ("model", text(&i.model)), ("lens", text(&i.lens)), ("exposure", text(&i.exposure))] {
-            if let Some(v) = v {
-                put(k, v);
-            }
-        }
-        for (k, v) in [("fNumber", number(i.f_number)), ("focalMm", number(i.focal_mm)), ("iso", number(f64::from(i.iso)))] {
-            if let Some(v) = v {
-                put(k, v);
-            }
-        }
-        if i.orientation != 0 {
-            put("orientation", json!(i.orientation));
-        }
-        if i.has_gps {
-            put("latitude", json!(i.lat));
-            put("longitude", json!(i.lon));
-            put("altitude", json!(i.alt));
-        }
-    }
-    let (w, h) = if size.0 > 0 { size } else { info.map_or((0, 0), |i| (i.width, i.height)) };
-    if w > 0 {
-        put("width", json!(w));
-        put("height", json!(h));
-    }
-    m
 }
 
 /// GET /exif: what a photo's EXIF says, with the same names as what a scan keeps.
@@ -281,17 +219,4 @@ pub async fn original(files: &impl Files, item: &str) -> Result<Original, Fail> 
     }
     let body = if f.size == 0 { Body::empty() } else { files.stream(item, f.index, 0, f.size).await? };
     Ok(Original { len: f.size, body })
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn stems() {
-        assert_eq!(stem("a/b/IMG_1.NEF"), ("a/b/IMG_1", "IMG_1"));
-        assert_eq!(stem("IMG.v2.nef"), ("IMG.v2", "IMG.v2"));
-        assert_eq!(stem("a.b/IMG"), ("a.b/IMG", "IMG"));
-        assert_eq!(stem(".nef"), (".nef", ".nef"));
-    }
 }

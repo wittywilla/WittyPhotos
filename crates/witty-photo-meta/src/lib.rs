@@ -4,14 +4,23 @@
 //! What a photo says about itself, without decoding it: EXIF (when, with what, where), the
 //! picture's size from its header, and the JPEG preview a camera RAW file carries.
 //!
-//! It has no dependencies, reads only a bounded part of each file, and treats every file as
+//! Without features it has no dependencies. It reads only a bounded part of each file, and treats every file as
 //! untrusted: a malformed file gives an error or empty fields, never a panic or a large
 //! allocation.
 
+#[cfg(feature = "library")]
+pub mod clock;
+#[cfg(feature = "library")]
+pub mod describe;
 mod dims;
 mod exif;
+pub mod names;
 mod preview;
+#[cfg(feature = "store")]
+pub mod store;
 mod tiff;
+#[cfg(feature = "library")]
+pub mod timeline;
 
 /// Pictures made from bytes, for tests.
 #[cfg(any(test, feature = "pictures"))]

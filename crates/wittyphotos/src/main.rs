@@ -25,16 +25,19 @@ mod albums;
 mod host;
 mod map;
 mod model;
-mod names;
 mod pages;
 mod photos;
 mod routes;
 mod scan;
 mod sources;
 mod state;
-mod store;
 #[cfg(test)]
 mod tests;
+
+// Reading, the data model and its storage are the core crate's; the module is what stands between it and the server.
+#[cfg(test)]
+pub(crate) use witty_photo_meta::names;
+pub(crate) use witty_photo_meta::store;
 
 use host::CxHost;
 use pages::Pages;

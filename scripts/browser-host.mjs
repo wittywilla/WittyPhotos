@@ -156,7 +156,7 @@ export function fixtures(module) {
       }
       const ym = (p) => { const d = new Date(p.takenAt * 1000); return d.getUTCFullYear() * 100 + d.getUTCMonth() + 1 }
       switch (operation) {
-        case 'getMe': return json({ id: '1', name: 'Alex', admin: true, canPost: true, canReact: true })
+        case 'getMe': return json({ id: '1', name: 'Alex', admin: true, canPost: true, canReact: true, others: true })
         case 'listLibraries': return json([{ id: '7', name: 'Pictures' }])
         case 'listMonths': {
           const m = new Map()

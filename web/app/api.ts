@@ -3,7 +3,7 @@
 // WittyPhotos' own routes (api.json), as the pages call them.
 import { call } from './bridge'
 
-export type Me = { id: string; name: string; admin: boolean; canPost: boolean; canReact: boolean }
+export type Me = { id: string; name: string; admin: boolean; canPost: boolean; canReact: boolean; others: boolean }
 export type Library = { id: string; name: string }
 export type Photo = { id: string; title: string; kind: 'photo' | 'video'; takenAt: number; width: number; height: number; raw: boolean; favorite: boolean }
 export type PhotoDetail = Photo & {

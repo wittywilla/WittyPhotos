@@ -257,7 +257,7 @@ impl TestApp {
             ("DELETE", ["albums", id, "items"]) => routes::do_remove(&a, id, &bytes),
             ("GET", ["map"]) => routes::do_map(&host).await,
             ("PUT", ["map", "outline"]) => routes::do_outline(&p, &bytes).await,
-            ("GET", ["me"]) => routes::do_me(&who),
+            ("GET", ["me"]) => routes::do_me(&host, &who).await,
             ("GET", ["libraries"]) => routes::do_libraries(&p).await,
             ("GET", ["libraries", id, "scan"]) => routes::do_scan_state(&p, id).await,
             ("POST", ["libraries", id, "scan"]) => routes::do_scan(&p, id).await,
@@ -1221,9 +1221,12 @@ fn identify_claims_raw_files() {
 #[tokio::test]
 async fn describe_gives_what_the_server_keeps() {
     let files = FakeFiles(HashMap::from([("7".to_owned(), vec![jpeg_with_exif()]), ("8".to_owned(), vec![b"nothing here".to_vec()])]));
-    let d = scan::describe(&files, &Describe { item: "7".into(), library: "1".into(), kind: "photo".into(), path: "Trip/a.jpg".into() })
-        .await
-        .unwrap();
+    let d = scan::describe(
+        &files,
+        &Describe { item: "7".into(), library: "1".into(), kind: "photo".into(), path: "Trip/a.jpg".into(), ..Default::default() },
+    )
+    .await
+    .unwrap();
     let f = &d.fields;
     assert!(d.year.is_some_and(|y| y > 1900), "{d:?}");
     assert!(f.contains_key("make") && f.contains_key("model") && f.contains_key("taken") && f.contains_key("takenUnix"), "{f:?}");

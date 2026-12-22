@@ -34,7 +34,7 @@
     },
     {
       "capability": "users.read",
-      "why": "Shows the name of the person who shared an album."
+      "why": "Shows the name of the person who shared an album, and offers sharing only when there is someone to share with."
     }
   ],
   "processes": {

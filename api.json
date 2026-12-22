@@ -1726,7 +1726,7 @@
       "get": {
         "operationId": "getMe",
         "summary": "Who is looking.",
-        "description": "What the pages offer a person: albums to grown-ups, hearts to everyone but guests, scanning to administrators.",
+        "description": "What the pages offer a person: albums to grown-ups, hearts to everyone but guests, scanning to administrators, and sharing when someone else is there.",
         "x-witty-auth": "user",
         "responses": {
           "200": {
@@ -2351,7 +2351,8 @@
           "name",
           "admin",
           "canPost",
-          "canReact"
+          "canReact",
+          "others"
         ],
         "properties": {
           "id": {
@@ -2367,6 +2368,9 @@
             "type": "boolean"
           },
           "canReact": {
+            "type": "boolean"
+          },
+          "others": {
             "type": "boolean"
           }
         }

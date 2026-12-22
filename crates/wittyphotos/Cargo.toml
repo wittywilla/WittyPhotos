@@ -17,7 +17,7 @@ serde_json = "1"
 tokio = { version = "1", features = ["macros", "rt", "sync"] }
 tracing = "0.1"
 witty = { git = "https://github.com/wittywilla/WittyModule", rev = "86125d3c35e99d0511fd0cd207973772d66d908d" }
-witty-photo-meta = { path = "../witty-photo-meta" }
+witty-photo-meta = { path = "../witty-photo-meta", features = ["store"] }
 
 [dev-dependencies]
 tempfile = "3"
