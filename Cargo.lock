@@ -1121,7 +1121,7 @@ checksum = "1ebf944e87a7c253233ad6766e082e3cd714b5d03812acc24c318f549614536e"
 [[package]]
 name = "witty"
 version = "0.10.0-alpha"
-source = "git+https://github.com/wittywilla/WittyModule?rev=df31e3da47d1c3977972102b1b7aafa4735c1ef4#df31e3da47d1c3977972102b1b7aafa4735c1ef4"
+source = "git+https://github.com/wittywilla/WittyModule?rev=86125d3c35e99d0511fd0cd207973772d66d908d#86125d3c35e99d0511fd0cd207973772d66d908d"
 dependencies = [
  "axum",
  "base64",
@@ -1141,7 +1141,7 @@ dependencies = [
 [[package]]
 name = "witty-api"
 version = "0.10.0-alpha"
-source = "git+https://github.com/wittywilla/WittyModule?rev=df31e3da47d1c3977972102b1b7aafa4735c1ef4#df31e3da47d1c3977972102b1b7aafa4735c1ef4"
+source = "git+https://github.com/wittywilla/WittyModule?rev=86125d3c35e99d0511fd0cd207973772d66d908d#86125d3c35e99d0511fd0cd207973772d66d908d"
 dependencies = [
  "axum",
  "base64",
@@ -1166,7 +1166,7 @@ dependencies = [
 [[package]]
 name = "witty-screens"
 version = "0.10.0-alpha"
-source = "git+https://github.com/wittywilla/WittyModule?rev=df31e3da47d1c3977972102b1b7aafa4735c1ef4#df31e3da47d1c3977972102b1b7aafa4735c1ef4"
+source = "git+https://github.com/wittywilla/WittyModule?rev=86125d3c35e99d0511fd0cd207973772d66d908d#86125d3c35e99d0511fd0cd207973772d66d908d"
 dependencies = [
  "flate2",
  "jiff",

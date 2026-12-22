@@ -606,7 +606,7 @@ pub struct Group {
 }
 
 /// One library read for one person: (person, library, when, what).
-type Kept = (i64, i64, Instant, Arc<Catalogue>);
+type Kept = (String, i64, Instant, Arc<Catalogue>);
 
 /// What was read of libraries lately, so a page that asks many questions reads each only once.
 #[derive(Default)]
@@ -618,7 +618,7 @@ pub struct Recent {
 
 impl Recent {
     /// What was read of a library for a person, if it is still good.
-    pub fn get(&self, person: i64, library: i64) -> Option<Arc<Catalogue>> {
+    pub fn get(&self, person: &str, library: i64) -> Option<Arc<Catalogue>> {
         let mut kept = self.kept.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
         kept.retain(|k| k.2.elapsed() < FRESH);
         kept.iter().find(|k| k.0 == person && k.1 == library).map(|k| k.3.clone())
@@ -637,11 +637,11 @@ impl Recent {
     }
 
     /// Keeps what was read.
-    pub fn put(&self, person: i64, library: i64, c: Arc<Catalogue>) {
+    pub fn put(&self, person: &str, library: i64, c: Arc<Catalogue>) {
         let mut kept = self.kept.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
         kept.retain(|k| !(k.0 == person && k.1 == library) && k.2.elapsed() < FRESH);
         tracing::debug!(cat = "library", library, bytes = c.bytes(), "a library is kept");
-        kept.push((person, library, Instant::now(), c));
+        kept.push((person.to_owned(), library, Instant::now(), c));
         while kept.len() > KEPT {
             kept.remove(0);
         }

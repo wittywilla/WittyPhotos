@@ -52,7 +52,7 @@ const MIGRATIONS: &[&str] = &[
     "CREATE TABLE IF NOT EXISTS albums (
 	   id INTEGER PRIMARY KEY,
 	   library_id INTEGER NOT NULL,
-	   owner_id INTEGER NOT NULL,
+	   owner_id TEXT NOT NULL,
 	   name TEXT NOT NULL,
 	   description TEXT NOT NULL DEFAULT '',
 	   shared INTEGER NOT NULL DEFAULT 0,
@@ -69,7 +69,7 @@ const MIGRATIONS: &[&str] = &[
 	 CREATE INDEX IF NOT EXISTS album_items_item ON album_items(item_id);",
     // Favourites: the pictures a person keeps under the heart, one list for each account.
     "CREATE TABLE IF NOT EXISTS favorites (
-	   user_id INTEGER NOT NULL,
+	   user_id TEXT NOT NULL,
 	   item_id INTEGER NOT NULL,
 	   library_id INTEGER NOT NULL,
 	   added_at INTEGER NOT NULL,
@@ -85,7 +85,7 @@ pub struct Album {
     /// The photo library it is in.
     pub library_id: i64,
     /// The account that made it.
-    pub owner_id: i64,
+    pub owner_id: String,
     /// Its name.
     pub name: String,
     /// What it says about itself.
@@ -168,7 +168,7 @@ impl Db {
     }
 
     /// The albums of a library an account sees: its own, and the shared ones, by name.
-    pub fn albums(&self, library: i64, user: i64) -> Result<Vec<Album>, Error> {
+    pub fn albums(&self, library: i64, user: &str) -> Result<Vec<Album>, Error> {
         let c = self.c();
         let mut q = c.prepare(&format!(
             "SELECT {ALBUM_COLS} FROM albums WHERE library_id = ? AND (owner_id = ? OR shared = 1) ORDER BY name COLLATE NOCASE LIMIT 2000"
@@ -178,7 +178,7 @@ impl Db {
 
     /// One album: `NotFound` when the account may not see it (not its own, not shared, and not an
     /// administrator).
-    pub fn album(&self, id: i64, user: i64, admin: bool) -> Result<Album, Error> {
+    pub fn album(&self, id: i64, user: &str, admin: bool) -> Result<Album, Error> {
         let a =
             self.c().query_row(&format!("SELECT {ALBUM_COLS} FROM albums WHERE id = ?"), [id], album).optional()?.ok_or(Error::NotFound)?;
         if !a.shared && a.owner_id != user && !admin {
@@ -188,13 +188,13 @@ impl Db {
     }
 
     /// How many albums an account has made.
-    pub fn count_owned(&self, user: i64) -> Result<usize, Error> {
+    pub fn count_owned(&self, user: &str) -> Result<usize, Error> {
         let n: i64 = self.c().query_row("SELECT COUNT(*) FROM albums WHERE owner_id = ?", [user], |r| r.get(0))?;
         Ok(n as usize)
     }
 
     /// Makes an album.
-    pub fn create(&self, library: i64, owner: i64, name: &str, description: &str, shared: bool) -> Result<Album, Error> {
+    pub fn create(&self, library: i64, owner: &str, name: &str, description: &str, shared: bool) -> Result<Album, Error> {
         let now = (self.now)();
         let id = {
             let c = self.c();
@@ -272,14 +272,14 @@ impl Db {
     }
 
     /// The pictures an account keeps as favourites in a library.
-    pub fn favorites(&self, user: i64, library: i64) -> Result<HashSet<i64>, Error> {
+    pub fn favorites(&self, user: &str, library: i64) -> Result<HashSet<i64>, Error> {
         let c = self.c();
         let mut q = c.prepare("SELECT item_id FROM favorites WHERE user_id = ? AND library_id = ?")?;
         Ok(q.query_map(params![user, library], |r| r.get(0))?.collect::<Result<_, _>>()?)
     }
 
     /// Keeps a picture as a favourite of an account, or lets it go.
-    pub fn set_favorite(&self, user: i64, item: i64, library: i64, on: bool) -> Result<(), Error> {
+    pub fn set_favorite(&self, user: &str, item: i64, library: i64, on: bool) -> Result<(), Error> {
         if on {
             let now = (self.now)();
             self.c().execute(
@@ -293,7 +293,7 @@ impl Db {
     }
 
     /// Removes the albums an account made, and its favourites.
-    pub fn forget_user(&self, user: i64) -> Result<(), Error> {
+    pub fn forget_user(&self, user: &str) -> Result<(), Error> {
         self.c().execute("DELETE FROM albums WHERE owner_id = ?", [user])?;
         self.c().execute("DELETE FROM favorites WHERE user_id = ?", [user])?;
         Ok(())
@@ -330,19 +330,19 @@ mod tests {
     fn store() {
         let dir = tempfile::tempdir().unwrap();
         let d = Db::open(dir.path()).unwrap();
-        let a = d.create(1, 2, "Mine", "", false).unwrap();
-        assert!(a.owner_id == 2 && a.library_id == 1, "{a:?}");
-        assert!(matches!(d.album(a.id, 3, false), Err(Error::NotFound)), "someone else saw a private album");
-        assert!(d.album(a.id, 3, true).is_ok(), "an admin didn't");
+        let a = d.create(1, "2", "Mine", "", false).unwrap();
+        assert!(a.owner_id == "2" && a.library_id == 1, "{a:?}");
+        assert!(matches!(d.album(a.id, "3", false), Err(Error::NotFound)), "someone else saw a private album");
+        assert!(d.album(a.id, "3", true).is_ok(), "an admin didn't");
         assert_eq!(d.add(a.id, &[5, 6, 5]).unwrap(), 2);
         assert_eq!(d.items(a.id).unwrap(), [6, 5]);
         let h = d.holding(&[a.id, 99], 6).unwrap();
         assert!(h.contains(&a.id) && !h.contains(&99), "{h:?}");
         d.update(a.id, "Renamed", "d", true, Some(5)).unwrap();
-        let got = d.album(a.id, 3, false).unwrap();
+        let got = d.album(a.id, "3", false).unwrap();
         assert!(got.name == "Renamed" && got.cover == 5 && got.shared, "{got:?}");
         d.remove(a.id, &[6]).unwrap();
-        assert_eq!(d.count_owned(2).unwrap(), 1);
+        assert_eq!(d.count_owned("2").unwrap(), 1);
         drop(d);
         // Opened again, it's all there, and the schema isn't run twice.
         let d = Db::open(dir.path()).unwrap();

@@ -1772,7 +1772,7 @@
             "type": "integer"
           },
           "ownerId": {
-            "type": "integer"
+            "type": "string"
           },
           "owner": {
             "type": "string",
@@ -2307,7 +2307,7 @@
         ],
         "properties": {
           "id": {
-            "type": "integer"
+            "type": "string"
           },
           "name": {
             "type": "string"

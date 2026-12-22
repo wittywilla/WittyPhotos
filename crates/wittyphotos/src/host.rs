@@ -47,7 +47,7 @@ pub trait Hosting: Send + Sync {
     fn items(&self, ids: &[i64]) -> impl Future<Output = Result<HashMap<i64, ItemInfo>, Fail>> + Send;
 
     /// Account names by number. Empty when the server won't say.
-    fn users(&self) -> impl Future<Output = HashMap<i64, String>> + Send;
+    fn users(&self) -> impl Future<Output = HashMap<String, String>> + Send;
 
     /// The module's settings, as an administrator set them.
     fn settings(&self) -> impl Future<Output = Result<BTreeMap<String, Value>, Fail>> + Send;
@@ -151,7 +151,7 @@ impl Hosting for CxHost<'_> {
         Ok(out)
     }
 
-    async fn users(&self) -> HashMap<i64, String> {
+    async fn users(&self) -> HashMap<String, String> {
         match self.0.host_as_module().list_users().await {
             Ok(u) => u.users.into_iter().map(|u| (u.id, u.name)).collect(),
             Err(_) => HashMap::new(),

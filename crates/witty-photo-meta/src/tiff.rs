@@ -181,8 +181,8 @@ impl<'a> Reader<'a> {
         let Some(v) = self.value(e) else { return vec![] };
         match e.typ {
             1 | 7 => v.iter().take(MAX_TAG_LIST).map(|&b| u32::from(b)).collect(),
-            3 => v.chunks_exact(2).take(MAX_TAG_LIST).map(|c| u32::from(self.u16_of(c))).collect(),
-            4 => v.chunks_exact(4).take(MAX_TAG_LIST).map(|c| self.u32_of(c)).collect(),
+            3 => v.as_chunks::<2>().0.iter().take(MAX_TAG_LIST).map(|c| u32::from(self.u16_of(c))).collect(),
+            4 => v.as_chunks::<4>().0.iter().take(MAX_TAG_LIST).map(|c| self.u32_of(c)).collect(),
             _ => vec![],
         }
     }
@@ -205,7 +205,9 @@ impl<'a> Reader<'a> {
         if e.typ != 5 && e.typ != 10 {
             return vec![];
         }
-        v.chunks_exact(8)
+        v.as_chunks::<8>()
+            .0
+            .iter()
             .take(MAX_TAG_LIST)
             .map(|c| {
                 let (a, b) = (self.u32_of(&c[..4]), self.u32_of(&c[4..]));

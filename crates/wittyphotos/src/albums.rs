@@ -131,7 +131,7 @@ impl<H: Hosting> Albums<'_, H> {
                 let mut v = Album {
                     id: al.id,
                     library_id: al.library_id,
-                    owner_id: al.owner_id,
+                    owner_id: al.owner_id.clone(),
                     owner: names.get(&al.owner_id).cloned().unwrap_or_default(),
                     name: al.name.clone(),
                     description: al.description.clone(),
@@ -162,7 +162,7 @@ impl<H: Hosting> Albums<'_, H> {
         if !self.photo_library(lib).await {
             return Err(Fail::not_found());
         }
-        let mut list = self.db.albums(lib, self.who.id)?;
+        let mut list = self.db.albums(lib, &self.who.id)?;
         if let Some(v) = item.filter(|v| !v.is_empty()) {
             let item = v.parse::<i64>().map_err(|_| Fail::bad("item is a picture's number"))?;
             let ids: Vec<i64> = list.iter().map(|a| a.id).collect();
@@ -179,7 +179,7 @@ impl<H: Hosting> Albums<'_, H> {
             return Err(Fail::new(403, "PHOTOS403", "this profile can't make albums"));
         }
         if !p.admin {
-            let n = self.db.count_owned(p.id).map_err(|_| Fail::new(500, "PHOTOS500", "could not check that"))?;
+            let n = self.db.count_owned(&p.id).map_err(|_| Fail::new(500, "PHOTOS500", "could not check that"))?;
             if n >= self.max_albums {
                 let msg = format!("You have {n} albums, which is as many as one account can have. Remove some first.");
                 return Err(Fail::new(409, "PHOTOS409", msg));
@@ -190,7 +190,7 @@ impl<H: Hosting> Albums<'_, H> {
         if !self.photo_library(b.library_id).await {
             return Err(Fail::not_found());
         }
-        let al = self.db.create(b.library_id, p.id, &b.name, &b.description, b.shared)?;
+        let al = self.db.create(b.library_id, &p.id, &b.name, &b.description, b.shared)?;
         Ok(self.views(&[al]).await?.remove(0))
     }
 
@@ -200,7 +200,7 @@ impl<H: Hosting> Albums<'_, H> {
         if !self.who.can_post() {
             return Err(Fail::new(403, "PHOTOS403", "this profile can't change albums"));
         }
-        match self.db.album(id, self.who.id, self.who.admin) {
+        match self.db.album(id, &self.who.id, self.who.admin) {
             Ok(al) if al.owner_id == self.who.id || self.who.admin => Ok(al),
             _ => Err(Fail::not_found()),
         }
@@ -267,7 +267,7 @@ impl<H: Hosting> Albums<'_, H> {
 
     /// An album the person may open, in a photo library they may open.
     pub async fn openable(&self, id: i64) -> Result<store::Album, Fail> {
-        let al = self.db.album(id, self.who.id, self.who.admin).map_err(|_| Fail::not_found())?;
+        let al = self.db.album(id, &self.who.id, self.who.admin).map_err(|_| Fail::not_found())?;
         if !self.photo_library(al.library_id).await {
             return Err(Fail::not_found());
         }

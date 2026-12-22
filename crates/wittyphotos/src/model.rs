@@ -13,7 +13,7 @@ use witty::{
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Who {
     /// The account's number.
-    pub id: i64,
+    pub id: String,
     /// Its name.
     pub name: String,
     /// An administrator.
@@ -112,7 +112,7 @@ pub struct Album {
     /// The photo library it is in.
     pub library_id: i64,
     /// The account that made it.
-    pub owner_id: i64,
+    pub owner_id: String,
     /// That account's name, when known.
     pub owner: String,
     /// Its name.

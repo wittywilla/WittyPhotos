@@ -187,7 +187,7 @@ impl<H: Hosting> Pages<'_, H> {
     /// What a library holds for this person: read from the server, or what was read lately.
     async fn catalogue(&self, ask: &Ask) -> Result<Arc<Catalogue>, Fail> {
         self.open_library(ask.library).await?;
-        if let Some(c) = self.recent.get(self.who.id, ask.library).filter(|_| ask.search.is_empty()) {
+        if let Some(c) = self.recent.get(&self.who.id, ask.library).filter(|_| ask.search.is_empty()) {
             return Ok(c);
         }
         // One library is read at a time, and room is made for it first.
@@ -195,11 +195,11 @@ impl<H: Hosting> Pages<'_, H> {
         if !ask.search.is_empty() {
             return Ok(Arc::new(self.host.read_library(ask.library, &ask.search).await?));
         }
-        if let Some(c) = self.recent.get(self.who.id, ask.library) {
+        if let Some(c) = self.recent.get(&self.who.id, ask.library) {
             return Ok(c);
         }
         let c = Arc::new(self.host.read_library(ask.library, &[]).await?);
-        self.recent.put(self.who.id, ask.library, c.clone());
+        self.recent.put(&self.who.id, ask.library, c.clone());
         Ok(c)
     }
 
@@ -207,7 +207,7 @@ impl<H: Hosting> Pages<'_, H> {
     async fn filter(&self, ask: &Ask) -> Result<Filter, Fail> {
         let mut only: Option<HashSet<i64>> = None;
         if ask.favorites {
-            only = Some(self.db.favorites(self.who.id, ask.library)?);
+            only = Some(self.db.favorites(&self.who.id, ask.library)?);
         }
         if let Some(id) = ask.album {
             let al = self.albums().openable(id).await?;
@@ -242,7 +242,7 @@ impl<H: Hosting> Pages<'_, H> {
         };
         let c = self.catalogue(ask).await?;
         let (ids, next) = c.page(&self.filter(ask).await?, from, limit);
-        let fav = self.db.favorites(self.who.id, ask.library)?;
+        let fav = self.db.favorites(&self.who.id, ask.library)?;
         let found = self.host.entries(&ids).await?;
         let photos = found.iter().filter(|e| e.library == ask.library).map(|e| e.photo(fav.contains(&e.id))).collect();
         Ok(PhotoPage { photos, next_cursor: next.map(|n| n.to_string()).unwrap_or_default() })
@@ -275,7 +275,7 @@ impl<H: Hosting> Pages<'_, H> {
         let id = path_id(id).ok_or_else(Fail::not_found)?;
         let e = self.host.entries(&[id]).await?.into_iter().next().ok_or_else(Fail::not_found)?;
         self.open_library(e.library).await?;
-        let fav = self.db.favorites(self.who.id, e.library)?.contains(&id);
+        let fav = self.db.favorites(&self.who.id, e.library)?.contains(&id);
         Ok(e.detail(fav))
     }
 
@@ -288,7 +288,7 @@ impl<H: Hosting> Pages<'_, H> {
         let on = read_json::<FavoriteBody>(body).ok_or_else(|| Fail::bad("say {\"on\": true} or {\"on\": false}"))?.on;
         let e = self.host.entries(&[id]).await?.into_iter().next().ok_or_else(Fail::not_found)?;
         self.open_library(e.library).await?;
-        self.db.set_favorite(self.who.id, id, e.library, on)?;
+        self.db.set_favorite(&self.who.id, id, e.library, on)?;
         Ok(on)
     }
 
