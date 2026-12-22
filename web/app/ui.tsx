@@ -42,7 +42,7 @@ export function LoadError({ what, onRetry }: { what: string; onRetry: () => void
   return (
     <div className="wp-empty" role="alert">
       <h2>{what} couldn’t be loaded</h2>
-      <p className="muted">The server didn’t answer.</p>
+      <p className="muted">No answer came back.</p>
       <button className="btn" onClick={onRetry}>Try again</button>
     </div>
   )

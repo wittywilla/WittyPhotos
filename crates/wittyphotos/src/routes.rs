@@ -21,6 +21,7 @@ use witty::{
     Cx,
     web::{IntoResponse, Path, Query, Response, Router, StatusCode, get, header, put},
 };
+use witty_photo_meta::kept;
 
 /// Every route, as `api.json` names them: the method, the path and the operation.
 #[cfg(test)]
@@ -35,6 +36,8 @@ pub const ROUTES: &[(&str, &str, &str)] = &[
     ("GET", "/map", "getMap"),
     ("PUT", "/map/outline", "setMapOutline"),
     ("GET", "/me", "getMe"),
+    ("GET", "/kept", "exportKept"),
+    ("POST", "/kept", "importKept"),
     ("GET", "/libraries", "listLibraries"),
     ("GET", "/libraries/{id}/scan", "getScan"),
     ("POST", "/libraries/{id}/scan", "startScan"),
@@ -209,6 +212,35 @@ pub async fn do_favorite<H: Hosting>(p: &Pages<'_, H>, id: &str, body: &[u8]) ->
     Ok((200, json!({"favorite": p.favorite(id, body).await?})))
 }
 
+/// GET /kept: the person's favourites and own albums, of the pictures they may see now.
+pub async fn do_export_kept<H: Hosting>(a: &Albums<'_, H>) -> Done {
+    let mut items = a.db.kept(&a.who.id)?;
+    let ids: Vec<String> = items.keys().cloned().collect();
+    let visible = a.visible("", &ids).await?;
+    items.retain(|id, _| visible.contains_key(id));
+    Ok((200, kept::document(&items)))
+}
+
+/// POST /kept: takes in what was exported. A picture the person may not see gets nothing, a guest keeps no
+/// favourites, and a profile that can't change albums makes none.
+pub async fn do_import_kept<H: Hosting>(a: &Albums<'_, H>, body: &[u8]) -> Done {
+    limit(body, kept::MAX_KEPT)?;
+    if a.who.kind == "guest" {
+        return Err(Fail::new(403, "PHOTOS403", "a guest can't keep favourites"));
+    }
+    let items = kept::read(body).ok_or_else(|| Fail::bad("that isn't a document of favourites and albums"))?;
+    let ids: Vec<String> = items.keys().cloned().collect();
+    let visible = a.visible("", &ids).await?;
+    let most = (!a.who.admin).then_some(a.max_albums);
+    let mut taken = 0;
+    for (id, k) in &items {
+        if let Some(info) = visible.get(id) {
+            taken += a.db.take_kept(&a.who.id, id, &info.library, k, a.who.can_post(), most)?;
+        }
+    }
+    Ok((200, json!({"taken": taken})))
+}
+
 fn done(d: Done) -> Result<Response, Fail> {
     d.map(|(status, v)| reply(status, &v))
 }
@@ -329,6 +361,16 @@ async fn set_favorite(witty::web::State(app): AppState, cx: Cx, Path(id): Path<S
     done(do_favorite(&p, &id, &body).await)
 }
 
+async fn export_kept(witty::web::State(app): AppState, cx: Cx) -> Result<Response, Fail> {
+    albums!(app, cx, a);
+    done(do_export_kept(&a).await)
+}
+
+async fn import_kept(witty::web::State(app): AppState, cx: Cx, body: Bytes) -> Result<Response, Fail> {
+    albums!(app, cx, a);
+    done(do_import_kept(&a, &body).await)
+}
+
 /// GET /photos/{id}/original: the picture's first file, as the library holds it, for the page to save.
 async fn get_original(cx: Cx, Path(id): Path<String>) -> Result<Response, Fail> {
     who(&cx)?;
@@ -388,6 +430,7 @@ pub fn router(app: Arc<App>) -> Router {
         .route("/map", get(get_map))
         .route("/map/outline", put(set_map_outline))
         .route("/me", get(get_me))
+        .route("/kept", get(export_kept).post(import_kept))
         .route("/libraries", get(list_libraries))
         .route("/libraries/{id}/scan", get(get_scan).post(start_scan))
         .route("/photos", get(list_photos))

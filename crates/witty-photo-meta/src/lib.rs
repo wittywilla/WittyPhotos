@@ -14,6 +14,8 @@ pub mod clock;
 pub mod describe;
 mod dims;
 mod exif;
+#[cfg(feature = "store")]
+pub mod kept;
 pub mod names;
 mod preview;
 #[cfg(feature = "store")]

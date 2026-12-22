@@ -179,7 +179,7 @@ impl Db {
         Ok(db)
     }
 
-    fn c(&self) -> std::sync::MutexGuard<'_, Connection> {
+    pub(crate) fn c(&self) -> std::sync::MutexGuard<'_, Connection> {
         // A panic while holding it leaves the database itself sound.
         self.conn.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
     }
