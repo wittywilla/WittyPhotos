@@ -15,7 +15,7 @@ import {
 // The photo map. By default it needs nothing from the internet: a small outline
 // of the world's land ships with the app, and the groups of pictures come from
 // this server, grouped there for the part in view. An administrator can add an
-// online map (Settings, Sharing & photos); only then does this page ask anyone
+// online map (this module's settings); only then does this page ask anyone
 // else for anything, says so under the map, and each device can still choose
 // the outline.
 //
@@ -42,7 +42,7 @@ const describe = (c: PhotoCluster) => [pictures(c.count), placeName(c.lat, c.lon
 const groupBox = (c: PhotoCluster): Box => ({ south: c.south, west: c.west, north: c.north, east: c.east })
 const hostOf = (t: string) => { try { return new URL(t.replace(/\{[a-z]\}/g, '0')).host } catch { return 'an online map' } }
 
-export default function PhotoMap({ lib, onOpen, onList }: { lib: api.Library; onOpen: (id: number) => void; onList: (l: Photo[]) => void }) {
+export default function PhotoMap({ lib, onOpen, onList }: { lib: api.Library; onOpen: (id: string) => void; onList: (l: Photo[]) => void }) {
   const box = useRef<HTMLDivElement | null>(null)
   const layer = useRef<HTMLDivElement | null>(null)
   const [size, setSize] = useState<Size>({ w: 0, h: 0 })
@@ -54,7 +54,7 @@ export default function PhotoMap({ lib, onOpen, onList }: { lib: api.Library; on
     const [area, setArea] = useState<Area | null>(null)
   const [moving, setMoving] = useState(false) // the arrows move the map (Enter turns it on, so a remote can still leave)
   const [focused, setFocused] = useState(false)
-  const [lit, setLit] = useState<number | null>(null) // the cover of the group the list points at
+  const [lit, setLit] = useState<string | null>(null) // the cover of the group the list points at
   const [outline, setOutline] = useState(false)
   const [tilesBroken, setTilesBroken] = useState(false)
   const tileLoads = useRef({ ok: 0, bad: 0 })

@@ -24,9 +24,9 @@ export type Image = (item: string, o: { kind: 'motion' }) => Promise<{ url: stri
  * The address of a clip as a muted video source, good for ten minutes. Null when the host says the
  * item has no clip (WM4008); any other failure is thrown.
  */
-export async function motionAddress(item: number, image: Image): Promise<string | null> {
+export async function motionAddress(item: string, image: Image): Promise<string | null> {
   try {
-    return (await image(String(item), { kind: 'motion' })).url
+    return (await image(item, { kind: 'motion' })).url
   } catch (e) {
     if ((e as { problem?: { code?: string } } | null)?.problem?.code === NO_CLIP) return null
     throw e

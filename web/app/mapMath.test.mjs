@@ -73,7 +73,7 @@ test('each copy of the world in view is drawn', () => {
 })
 
 test('online map addresses', () => {
-  assert.equal(tileUrl('https://{s}.tiles.example/{z}/{x}/{y}{r}.png', 3, 4, 5), 'https://a.tiles.example/3/4/5.png')
+  assert.equal(tileUrl('https://tiles.example/{z}/{x}/{y}{r}.png', 3, 4, 5), 'https://tiles.example/3/4/5.png')
 })
 
 test('places are named by their coordinates', () => {

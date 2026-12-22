@@ -12,7 +12,7 @@ import './app.css'
 
 function MapPage({ lib, me }: { lib: api.Library; me: api.Me }) {
   const [list, setList] = useState<api.Photo[]>([])
-  const [viewId, setViewId] = useState<number | null>(null)
+  const [viewId, setViewId] = useState<string | null>(null)
   // The host goes back itself unless the view answers true.
   useEffect(() => host().on('back', () => {
     if (viewId === null) return false
@@ -23,7 +23,7 @@ function MapPage({ lib, me }: { lib: api.Library; me: api.Me }) {
     <div className="wp-lib">
       <header className="wp-head">
         <h1>{lib.name}</h1>
-        <div className="wp-actions-bar"><button className="btn sm" onClick={() => void host().navigate({ view: 'timeline', params: { library: String(lib.id) } })}>Timeline</button></div>
+        <div className="wp-actions-bar"><button className="btn sm" onClick={() => void host().navigate({ view: 'timeline', params: { library: lib.id } })}>Timeline</button></div>
       </header>
       <PhotoMap key={lib.id} lib={lib} onOpen={setViewId} onList={setList} />
       {viewId !== null && <Viewer key={viewId} id={viewId} list={list} lib={lib} me={me} onOpen={setViewId} onClose={() => setViewId(null)} onChanged={() => {}} />}

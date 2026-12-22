@@ -11,14 +11,13 @@ import { EmptyState, Spinner } from './ui'
 
 /** The library the host opened the view for: `params.library`, else the first the person has. */
 export function chosen(libs: api.Library[], wanted: unknown): api.Library | undefined {
-  const id = Number(wanted)
-  return libs.find((l) => l.id === id) ?? libs[0]
+  return libs.find((l) => l.id === String(wanted)) ?? libs[0]
 }
 
-type View = (lib: api.Library, libs: api.Library[], me: api.Me, pick: (id: number) => void) => ReactNode
+type View = (lib: api.Library, libs: api.Library[], me: api.Me, pick: (id: string) => void) => ReactNode
 
 function Shell({ children }: { children: View }) {
-  const [state, setState] = useState<{ me: api.Me; libs: api.Library[]; lib: number } | string | null>(null)
+  const [state, setState] = useState<{ me: api.Me; libs: api.Library[]; lib: string } | string | null>(null)
   useEffect(() => {
     Promise.all([api.me(), api.libraries()])
       .then(([me, libs]) => {

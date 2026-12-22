@@ -8,7 +8,7 @@ import { why } from './bridge'
 import { Pic } from './Pic'
 import { Confirm, Dialog, EmptyState, IconImage, IconPlus, LoadError, Spinner } from './ui'
 
-export function Cover({ id, name, sub, onClick, isNew }: { id: number; name: string; sub: string; onClick: () => void; isNew?: boolean }) {
+export function Cover({ id, name, sub, onClick, isNew }: { id: string; name: string; sub: string; onClick: () => void; isNew?: boolean }) {
   return (
     <button type="button" className={'wp-album' + (isNew ? ' new' : '')} onClick={onClick}>
       <span className="wp-album-img">{isNew ? <IconPlus size={34} /> : id ? <Pic id={id} width={480} /> : <IconImage size={34} />}</span>
@@ -30,7 +30,7 @@ export function AlbumsTab({ lib, me, refresh, onOpen }: { lib: api.Library; me: 
   return (
     <>
       <div className="wp-album-grid">
-        {me.canPost && <Cover isNew id={0} name="New album" sub="Just for you, or shared" onClick={() => setMaking(true)} />}
+        {me.canPost && <Cover isNew id="" name="New album" sub="Just for you, or shared" onClick={() => setMaking(true)} />}
         {albums.map((a) => <Cover key={a.id} id={a.coverId} name={a.name} sub={items(a.count) + (a.ownerId !== me.id ? ` · from ${a.owner}` : a.shared ? ' · shared' : '')} onClick={() => onOpen(a.id)} />)}
       </div>
       {!albums.length && <EmptyState title="No albums yet" text={me.canPost ? 'Make one with New album, then add pictures to it from the timeline.' : 'Albums someone shares with you appear here.'} />}
@@ -89,7 +89,7 @@ export function AlbumHeader({ id, lib, me, onBack, onChanged }: { id: number; li
 }
 
 /** Choose an album, or make one, to put these pictures in. `holding` marks albums that have them. */
-export function AddToAlbum({ lib, me, ids, onClose, onDone }: { lib: api.Library; me: api.Me; ids: number[]; onClose: () => void; onDone: () => void }) {
+export function AddToAlbum({ lib, me, ids, onClose, onDone }: { lib: api.Library; me: api.Me; ids: string[]; onClose: () => void; onDone: () => void }) {
   const [list, setList] = useState<api.Album[] | null>(null)
   const [holding, setHolding] = useState<Set<number>>(new Set())
   const [making, setMaking] = useState(false)
@@ -115,7 +115,7 @@ export function AddToAlbum({ lib, me, ids, onClose, onDone }: { lib: api.Library
   )
 }
 
-export function RemoveFromAlbum({ album, ids, onDone }: { album: number; ids: number[]; onDone: () => void }) {
+export function RemoveFromAlbum({ album, ids, onDone }: { album: number; ids: string[]; onDone: () => void }) {
   const remove = async () => {
     try { await api.removeFromAlbum(album, ids); onDone() } catch { toast("Couldn't change the album", 'error') }
   }

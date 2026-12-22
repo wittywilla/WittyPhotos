@@ -4,7 +4,7 @@
 // Pure: it is given the pictures in the order the page shows them.
 
 /** The ids from `a` to `b` inclusive, either way round; just `b` when `a` isn't in the list. */
-export function range(ids: number[], a: number | null, b: number): number[] {
+export function range(ids: string[], a: string | null, b: string): string[] {
   const j = ids.indexOf(b)
   const i = a === null ? -1 : ids.indexOf(a)
   if (j < 0) return []
@@ -13,7 +13,7 @@ export function range(ids: number[], a: number | null, b: number): number[] {
 }
 
 /** The choice with `these` all added; or, when they were all chosen already, all taken away. */
-export function flip(chosen: Set<number>, these: number[]): Set<number> {
+export function flip(chosen: Set<string>, these: string[]): Set<string> {
   const next = new Set(chosen)
   if (these.length && these.every((id) => chosen.has(id))) for (const id of these) next.delete(id)
   else for (const id of these) next.add(id)

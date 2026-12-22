@@ -19,7 +19,7 @@ export const slideDelay = (seconds: number) => (SLIDE_SECONDS.includes(seconds) 
  * skipped over (it plays in the app's player, which a slideshow does not wait for). Null when
  * there is nothing else to show.
  */
-export function nextInShow<T extends { id: number; kind: string }>(list: T[], id: number): number | null {
+export function nextInShow<T extends { id: string; kind: string }>(list: T[], id: string): string | null {
   const at = list.findIndex((p) => p.id === id)
   for (let n = 1; n <= list.length; n++) {
     const p = list[(at + n + list.length) % list.length]

@@ -6,6 +6,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import * as api from './api'
 import { AddToAlbum, AlbumHeader, AlbumsTab, Cover, RemoveFromAlbum } from './Albums'
+import { TABS, paramsOf, placeOf, samePlace, scanWords, START, type Place, type Tab } from './address'
 import { why, host } from './bridge'
 import { aspect, dayKey, monthName, takenDate, yearRail } from './format'
 import { Pic } from './Pic'
@@ -16,22 +17,24 @@ import { toast } from './toast'
 import { EmptyState, IconCheck, IconClose, IconPlay, IconPlus, IconRefresh, IconTag, LoadError, Spinner } from './ui'
 import Viewer from './Viewer'
 
-const TABS: [string, string][] = [['timeline', 'Timeline'], ['albums', 'Albums'], ['favorites', 'Favorites'], ['folders', 'Folders'], ['map', 'Map'], ['people', 'People & places']]
 const ROW_HEIGHT = 190
 
-export default function Library({ lib, libs, me, onPick }: { lib: api.Library; libs: api.Library[]; me: api.Me; onPick: (id: number) => void }) {
-  const [tab, setTabState] = useState('timeline')
-  const [albumId, setAlbumId] = useState<number | null>(null)
-  const [folder, setFolder] = useState<string | null>(null)
+export default function Library({ lib, libs, me, onPick }: { lib: api.Library; libs: api.Library[]; me: api.Me; onPick: (id: string) => void }) {
+  // Where the page is, as the address says it. Another library starts at its own beginning.
+  const opened = useMemo(() => {
+    const params = (host().hello.params ?? {}) as { library?: unknown }
+    return params.library === undefined || String(params.library) === lib.id ? placeOf(params) : START
+  }, [lib.id])
+  const [place, setPlace] = useState<Place>(opened)
+  const { tab, album: albumId, folder, search } = place
   const [list, setList] = useState<api.Photo[]>([]) // what the viewer can step through
-  const [viewId, setViewId] = useState<number | null>(null)
+  const [viewId, setViewId] = useState<string | null>(null)
   const [selecting, setSelecting] = useState(false)
-  const [selected, setSelected] = useState<Set<number>>(new Set())
+  const [selected, setSelected] = useState<Set<string>>(new Set())
   const [adding, setAdding] = useState(false)
   const [refresh, setRefresh] = useState(0)
-  const [search, setSearch] = useState('')
   const bump = () => setRefresh((r) => r + 1)
-  const open = useCallback((id: number) => setViewId(id), [])
+  const open = useCallback((id: string) => setViewId(id), [])
   const closeViewer = () => {
     const last = viewId
     setViewId(null)
@@ -42,30 +45,46 @@ export default function Library({ lib, libs, me, onPick }: { lib: api.Library; l
       tile?.scrollIntoView({ block: 'nearest' })
     }, 60)
   }
-  // The app's Back closes the viewer first, then leaves an album or a folder.
+  // Going somewhere asks the app to open the page there: the address has the tab, the album, the folder
+  // and the search, and Back returns to where it was. An app that keeps this page open, or can't open
+  // it, leaves the page to go there by itself.
+  const here = useRef(true)
+  useEffect(() => { here.current = true; return () => { here.current = false } }, [])
+  const go = (to: Partial<Place>) => {
+    const next = { ...START, ...to }
+    if (samePlace(next, place)) return
+    stopSelecting()
+    ask(paramsOf(lib.id, next), () => setPlace(next))
+  }
+  const ask = (params: Record<string, string>, itself: () => void) => {
+    const stay = () => { if (here.current) itself() }
+    host().navigate({ view: 'timeline', params }).then(() => setTimeout(stay, 250), stay)
+  }
+  const pick = (id: string) => ask({ library: id }, () => onPick(id))
+  // The app's Back closes the viewer first, then leaves an album or a folder this page opened by itself.
   // The host goes back itself unless the view answers true.
   useEffect(() => host().on('back', () => {
     if (viewId !== null) closeViewer()
-    else if (albumId !== null) setAlbumId(null)
-    else if (folder !== null) setFolder(null)
+    else if ((albumId !== null || folder !== null) && !samePlace(place, opened)) setPlace({ ...START, tab })
     else return false
     return true
-  }), [viewId, albumId, folder]) // eslint-disable-line react-hooks/exhaustive-deps
-  const anchor = useRef<number | null>(null)
+  }), [viewId, place]) // eslint-disable-line react-hooks/exhaustive-deps
+  const anchor = useRef<string | null>(null)
   // One picture; with Shift, the run from the last one chosen to this one.
-  const toggle = (id: number, shift = false) => {
+  const toggle = (id: string, shift = false) => {
     const ids = list.map((p) => p.id)
     const from = anchor.current // read now: the updater runs later
     setSelected((s) => (shift && from !== null ? new Set([...s, ...range(ids, from, id)]) : flip(s, [id])))
     anchor.current = id
   }
-  const pickMany = (ids: number[]) => setSelected((s) => flip(s, ids))
-  const startSelecting = (id?: number) => { setSelecting(true); if (id !== undefined) { setSelected(new Set([id])); anchor.current = id } }
+  const pickMany = (ids: string[]) => setSelected((s) => flip(s, ids))
+  const startSelecting = (id?: string) => { setSelecting(true); if (id !== undefined) { setSelected(new Set([id])); anchor.current = id } }
   const stopSelecting = () => { setSelecting(false); setSelected(new Set()); anchor.current = null }
-  const setTab = (k: string) => {
-    if (k === 'map') { void host().navigate({ view: 'map', params: { library: String(lib.id) } }); return }
-    stopSelecting(); setSearch(''); setAlbumId(null); setFolder(null); setTabState(k)
+  const setTab = (k: Tab | 'map') => {
+    if (k === 'map') void host().navigate({ view: 'map', params: { library: lib.id } })
+    else go({ tab: k })
   }
+  const find = (words: string) => go({ tab, search: words.trim() })
   // Arrow keys move between the tabs, Home and End go to the ends (the tabs pattern); a tab is chosen on Enter or Space.
   const tabKeys = (e: React.KeyboardEvent) => {
     const i = TABS.findIndex(([k]) => `wp-tab-${k}` === (e.target as HTMLElement).id)
@@ -91,18 +110,19 @@ export default function Library({ lib, libs, me, onPick }: { lib: api.Library; l
     <div className="wp-lib" onKeyDown={selectKeys}>
       <header className="wp-head">
         {libs.length > 1
-          ? <select className="select wp-libpick" aria-label="Library" value={lib.id} onChange={(e) => onPick(Number(e.target.value))}>{libs.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}</select>
+          ? <select className="select wp-libpick" aria-label="Library" value={lib.id} onChange={(e) => pick(e.target.value)}>{libs.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}</select>
           : <h1>{lib.name}</h1>}
         {searchBox && (
-          <input className="input wp-search" type="search" placeholder="Search names, folders, cameras" aria-label="Search this library" defaultValue={search}
-            onKeyDown={(e) => { if (e.key === 'Enter') setSearch((e.target as HTMLInputElement).value.trim()) }} onBlur={(e) => setSearch(e.target.value.trim())} />
+          <input className="input wp-search" type="search" placeholder="Search names, folders, cameras" aria-label="Search this library" key={`${tab}|${search}`} defaultValue={search} maxLength={200} enterKeyHint="search"
+            onKeyDown={(e) => { if (e.key === 'Enter') find(e.currentTarget.value); else if (e.key === 'Escape' && search) { e.preventDefault(); find('') } }}
+            onChange={(e) => { if (search && !e.target.value) find('') }} />
         )}
         <div className="wp-actions-bar">
           {showGrid && me.canPost && <button className={'btn sm ' + (selecting ? 'primary' : 'ghost')} onClick={() => (selecting ? stopSelecting() : startSelecting())}>{selecting ? 'Done' : 'Select'}</button>}
           {me.admin && <ScanButton lib={lib} onDone={bump} />}
         </div>
         <div className="seg wp-tabs" role="tablist" aria-label="View" onKeyDown={tabKeys}>
-          {TABS.map(([k, l]) => <button key={k} role="tab" id={`wp-tab-${k}`} aria-controls="wp-panel" tabIndex={tab === k ? 0 : -1} aria-selected={tab === k && k !== 'map'} className={tab === k ? 'active' : ''} onClick={() => setTab(k)}>{l}</button>)}
+          {TABS.map(([k, l]) => <button key={k} role="tab" id={`wp-tab-${k}`} aria-controls="wp-panel" tabIndex={tab === k ? 0 : -1} aria-selected={tab === k} className={tab === k ? 'active' : ''} onClick={() => setTab(k)}>{l}</button>)}
         </div>
       </header>
       {selecting && (
@@ -115,10 +135,10 @@ export default function Library({ lib, libs, me, onPick }: { lib: api.Library; l
         </div>
       )}
       <div id="wp-panel" role="tabpanel" aria-labelledby={`wp-tab-${tab}`}>
-      {tab === 'albums' && albumId === null && <AlbumsTab lib={lib} me={me} refresh={refresh} onOpen={setAlbumId} />}
-      {albumId !== null && <AlbumHeader id={albumId} lib={lib} me={me} onBack={() => setAlbumId(null)} onChanged={bump} />}
-      {tab === 'folders' && folder === null && <FoldersTab lib={lib} onOpen={setFolder} />}
-      {folder !== null && <div className="wp-sub"><button className="btn sm ghost" onClick={() => setFolder(null)}>‹ Folders</button><h2>{folder || 'Top folder'}</h2></div>}
+      {tab === 'albums' && albumId === null && <AlbumsTab lib={lib} me={me} refresh={refresh} onOpen={(id) => go({ tab: 'albums', album: id })} />}
+      {albumId !== null && <AlbumHeader id={albumId} lib={lib} me={me} onBack={() => go({ tab: 'albums' })} onChanged={bump} />}
+      {tab === 'folders' && folder === null && <FoldersTab lib={lib} onOpen={(f) => go({ tab: 'folders', folder: f })} />}
+      {folder !== null && <div className="wp-sub"><button className="btn sm ghost" onClick={() => go({ tab: 'folders' })}>‹ Folders</button><h2>{folder || 'Top folder'}</h2></div>}
       {tab === 'people' && <PeoplePlaces />}
       {showGrid && <Timeline key={JSON.stringify(filter) + '|' + lib.id + '|' + refresh} lib={lib} filter={filter} open={open} selecting={selecting} selected={selected} toggle={toggle} pickMany={pickMany} longPress={me.canPost ? startSelecting : undefined} onList={setList}
         empty={tab === 'favorites' ? ['No favorites yet', 'Press the heart on a picture to keep it here.']
@@ -134,10 +154,10 @@ export default function Library({ lib, libs, me, onPick }: { lib: api.Library; l
 
 // ---------------------------------------------------------------- timeline
 
-type Choosing = { selecting: boolean; selected: Set<number>; toggle: (id: number, shift?: boolean) => void; pickMany: (ids: number[]) => void; longPress?: (id: number) => void }
+type Choosing = { selecting: boolean; selected: Set<string>; toggle: (id: string, shift?: boolean) => void; pickMany: (ids: string[]) => void; longPress?: (id: string) => void }
 
 function Timeline({ lib, filter, open, selecting, selected, toggle, pickMany, longPress, onList, empty }: Choosing & {
-  lib: api.Library; filter: api.Filter; open: (id: number) => void; onList: (l: api.Photo[]) => void; empty: [string, string]
+  lib: api.Library; filter: api.Filter; open: (id: string) => void; onList: (l: api.Photo[]) => void; empty: [string, string]
 }) {
   const [months, setMonths] = useState<api.Month[] | null>(null)
   const [failed, setFailed] = useState(false)
@@ -198,7 +218,7 @@ function Timeline({ lib, filter, open, selecting, selected, toggle, pickMany, lo
 }
 
 function MonthSection({ month, photos, load, open, selecting, selected, toggle, pickMany, longPress }: Choosing & {
-  month: api.Month; photos?: api.Photo[]; load: (ym: number) => Promise<void>; open: (id: number) => void
+  month: api.Month; photos?: api.Photo[]; load: (ym: number) => Promise<void>; open: (id: string) => void
 }) {
   const ref = useRef<HTMLElement | null>(null)
   const asked = useRef(false)
@@ -238,7 +258,7 @@ function MonthSection({ month, photos, load, open, selecting, selected, toggle, 
   )
 }
 
-function Tile({ p, open, selecting, on, toggle, longPress }: { p: api.Photo; open: (id: number) => void; selecting: boolean; on: boolean; toggle: (id: number, shift?: boolean) => void; longPress?: (id: number) => void }) {
+function Tile({ p, open, selecting, on, toggle, longPress }: { p: api.Photo; open: (id: string) => void; selecting: boolean; on: boolean; toggle: (id: string, shift?: boolean) => void; longPress?: (id: string) => void }) {
   const a = aspect(p.width, p.height)
   const held = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   const pressed = useRef(false) // the press that started selecting ends with a click that must not choose again
@@ -292,28 +312,36 @@ function PeoplePlaces() {
 
 // ---------------------------------------------------------------- scans
 
-/** An administrator's Scan. The page can tell a scan is running, and when it is done, not how far it is. */
+/** An administrator's Scan: how many files it has looked at and found pictures in while it runs, and what came of it. */
 function ScanButton({ lib, onDone }: { lib: api.Library; onDone: () => void }) {
-  const [running, setRunning] = useState(false)
+  const [scan, setScan] = useState<api.Scan | null>(null)
+  const [turn, setTurn] = useState(0) // starting one asks how it goes at once
   const was = useRef(false)
   useEffect(() => {
-    let t: ReturnType<typeof setTimeout>, live = true
+    let t: ReturnType<typeof setTimeout> | undefined, live = true
     const poll = async () => {
       try {
         const r = await api.scanning(lib.id)
         if (!live) return
-        setRunning(r.scanning)
-        if (was.current && !r.scanning) onDone()
+        setScan(r)
+        if (was.current && !r.scanning) { toast('The scan is done', 'success'); onDone() }
         was.current = r.scanning
         t = setTimeout(poll, r.scanning ? 2000 : 15000)
-      } catch { /* ignore */ }
+      } catch { if (live) t = setTimeout(poll, 15000) }
     }
-    void poll()
+    // One that was just asked for has a moment to begin.
+    t = setTimeout(poll, turn ? 1500 : 0)
     return () => { live = false; clearTimeout(t) }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [lib.id])
+  }, [lib.id, turn])
   const start = async () => {
-    try { await api.scan(lib.id); setRunning(true); was.current = true } catch (x) { toast(why(x), 'error') }
+    try { setScan(await api.scan(lib.id)); was.current = true; setTurn((n) => n + 1) } catch (x) { toast(why(x), 'error') }
   }
-  return <button className="btn sm ghost" disabled={running} onClick={start}><IconRefresh size={16} /> {running ? 'Scanning…' : 'Scan'}</button>
+  const running = !!scan?.scanning
+  return (
+    <button className="btn sm ghost" aria-disabled={running} onClick={() => { if (!running) void start() }}>
+      <IconRefresh size={16} /> <span aria-live="off">{running ? scanWords(scan) : 'Scan'}</span>
+      <span className="sr-only" role="status">{running ? 'A scan is running' : ''}</span>
+    </button>
+  )
 }

@@ -14,15 +14,15 @@ export const WIDEST = 4096
 
 export function pictures(host: () => Pictures, now: () => number = Date.now) {
   const known = new Map<string, { url: Promise<string>; until: number }>()
-  const key = (id: number, kind: string, width: number) => `${id}/${kind}/${width}`
+  const key = (id: string, kind: string, width: number) => `${id}/${kind}/${width}`
   return {
     /** The address of a picture at a width; the same one until it nears its end. */
-    url(id: number, width: number, kind: 'poster' | 'thumbnail' = 'poster', fresh = false): Promise<string> {
+    url(id: string, width: number, kind: 'poster' | 'thumbnail' = 'poster', fresh = false): Promise<string> {
       const w = Math.min(WIDEST, Math.max(1, Math.round(width)))
       const k = key(id, kind, w)
       const have = known.get(k)
       if (have && !fresh && have.until > now()) return have.url
-      const url = host().image(String(id), { kind, width: w }).then((r) => r.url)
+      const url = host().image(id, { kind, width: w }).then((r) => r.url)
       known.set(k, { url, until: now() + GOOD_FOR })
       url.catch(() => known.delete(k))
       if (known.size > 600) known.delete(known.keys().next().value!)

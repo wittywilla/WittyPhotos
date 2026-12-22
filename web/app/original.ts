@@ -40,12 +40,12 @@ export function typeOf(name: string): string {
 
 /** What the page needs of the host to save a picture. */
 export type Saver = {
-  original(id: number): Promise<ArrayBuffer>
+  original(id: string): Promise<ArrayBuffer>
   save(file: { name: string; type: string; data: ArrayBuffer }): Promise<{ saved: boolean }>
 }
 
 /** What came of it: `saved`, `declined` (the person said no), or `large` (not asked for). A failure is thrown. */
-export async function saveOriginal(d: { id: number; fileName: string; sizeBytes: number }, host: Saver): Promise<'saved' | 'declined' | 'large'> {
+export async function saveOriginal(d: { id: string; fileName: string; sizeBytes: number }, host: Saver): Promise<'saved' | 'declined' | 'large'> {
   if (!canSave(d.sizeBytes)) return 'large'
   const data = await host.original(d.id)
   // The route refuses what is too large by itself, but a size the page didn't know is checked here too.

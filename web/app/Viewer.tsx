@@ -21,7 +21,7 @@ import { IconCast, IconClose, IconDownload, IconExternal, IconInfo, IconLeft, Ic
 
 
 export default function Viewer({ id, list, lib, me, onOpen, onClose, onChanged }: {
-  id: number; list: api.Photo[]; lib: api.Library; me: api.Me; onOpen: (id: number) => void; onClose: () => void; onChanged: () => void
+  id: string; list: api.Photo[]; lib: api.Library; me: api.Me; onOpen: (id: string) => void; onClose: () => void; onChanged: () => void
 }) {
   const [d, setD] = useState<api.PhotoDetail | null>(null)
   const [err, setErr] = useState('')
@@ -115,7 +115,7 @@ export default function Viewer({ id, list, lib, me, onOpen, onClose, onChanged }
   // Show it on another device: the app's own picker of the devices that can show it.
   const cast = async () => {
     try {
-      const r = await host().cast({ item: String(id) })
+      const r = await host().cast({ item: id })
       if ('device' in r) toast(`Showing on ${r.device.name}`, 'success')
     } catch (e) { toast(why(e), 'error') }
   }
@@ -140,7 +140,7 @@ export default function Viewer({ id, list, lib, me, onOpen, onClose, onChanged }
       case '0': setView({ zoom: 1, x: 0, y: 0 }); break
       case 'i': setInfo((o) => !o); break
       case 'f': void toggleFav(); break
-      case ' ': case 'Enter': if (onStage) { e.preventDefault(); if (kind === 'video') void host().play({ item: String(id) }); else setSlide(toggleSlide) } break
+      case ' ': case 'Enter': if (onStage) { e.preventDefault(); if (kind === 'video') void host().play({ item: id }); else setSlide(toggleSlide) } break
       case 'Escape': case 'GoBack': case 'BrowserBack': e.preventDefault(); e.stopPropagation(); if (info) setInfo(false); else if (zoom > 1) setView({ zoom: 1, x: 0, y: 0 }); else onClose(); break
       case 'Tab': trap(e); break
     }
@@ -194,7 +194,7 @@ export default function Viewer({ id, list, lib, me, onOpen, onClose, onChanged }
         {kind === 'video' && (
           <div className="wp-video">
             <Pic id={id} width={widths.preview} className="wp-img" near={0} />
-            <button className="btn primary wp-playbtn" onClick={() => void host().play({ item: String(id) })}><IconPlay size={20} /> Play</button>
+            <button className="btn primary wp-playbtn" onClick={() => void host().play({ item: id })}><IconPlay size={20} /> Play</button>
           </div>
         )}
         {kind === 'photo' && (
@@ -221,7 +221,7 @@ export default function Viewer({ id, list, lib, me, onOpen, onClose, onChanged }
         {me.canPost && <button className="ibtn" onClick={() => setAlbum(true)} aria-label="Add to album" title="Add to album"><IconPlus /></button>}
         {kind === 'photo' && d && <button className="ibtn" disabled={saving} onClick={() => void save()} aria-label="Save original" title={canSave(d.sizeBytes) ? 'Save original' : 'Save original: ' + TOO_LARGE}><IconDownload /></button>}
         <button className="ibtn" onClick={() => void cast()} aria-label="Show on another device" title="Show on another device"><IconCast /></button>
-        <button className="ibtn" onClick={() => void host().navigate({ page: 'detail', params: { item: String(id) } })} aria-label="Open in the app, to share it" title="Open in the app, to share it"><IconExternal /></button>
+        <button className="ibtn" onClick={() => void host().navigate({ page: 'detail', params: { item: id } })} aria-label="Open in the app, to share it" title="Open in the app, to share it"><IconExternal /></button>
         <select className="select sm" value={slide} aria-label="Slideshow" onChange={(e) => setSlide(Number(e.target.value))}>
           <option value={0}>Slideshow</option>
           {SLIDE_SECONDS.map((s) => <option key={s} value={s}>{s} s per picture</option>)}
@@ -238,7 +238,7 @@ export default function Viewer({ id, list, lib, me, onOpen, onClose, onChanged }
 }
 
 /** The full picture at the width asked. A wider one (zoomed in) replaces the first only once it has loaded, so the picture never blinks. */
-function FullPicture({ id, width, alt, onLoad }: { id: number; width: number; alt: string; onLoad: () => void }) {
+function FullPicture({ id, width, alt, onLoad }: { id: string; width: number; alt: string; onLoad: () => void }) {
   const [src, setSrc] = useState('')
   const tried = useRef(false)
   useEffect(() => { setSrc('') }, [id])
