@@ -369,7 +369,7 @@ export default function PhotoMap({ lib, onOpen, onList }: { lib: api.Library; on
           <p id={`${ids}-hint`} className={'wp-map-hint' + (focused || moving ? ' shown' : '')}>{hint}</p>
           <span className="wp-map-credit">{tiles && !tilesBroken ? <>Map: {online.attribution || hostOf(tiles)}</> : 'Outline: Natural Earth'}</span>
           {first && total === 0 && !failed && <div className="wp-map-empty"><b>No pictures with a location yet</b><p>Phones and some cameras save where a picture was taken. Those pictures appear here.</p></div>}
-          {failed && <div className="wp-map-empty" role="alert"><b>The map couldn’t be loaded</b><p>The server didn’t answer. It tries again when you move the map.</p></div>}
+          {failed && <div className="wp-map-empty" role="alert"><b>The map couldn’t be loaded</b><p>No answer came back. It tries again when you move the map.</p></div>}
         </div>
         {tiles && (
           <p className="wp-map-note muted">
