@@ -312,6 +312,7 @@ async fn albums_made_and_seen() {
     assert!(mine.name == "Summer" && mine.owner == "ann" && mine.library_id == "1" && mine.count == 0, "{mine:?}");
     let shared = ta.make(&ANN, 1, "Shared", true).await;
     ta.make(&ANN, 2, "Elsewhere", true).await;
+    ta.call("POST", &format!("/albums/{}/items", shared.id), &ANN, Some(ids([1]))).await;
     // Bob sees the shared one only; ann both.
     let got = ta.albums("/albums?library=1", &BOB).await;
     assert!(got.len() == 1 && got[0].id == shared.id && got[0].owner == "ann", "bob: {got:?}");
@@ -542,7 +543,8 @@ fn valid_map_addresses_and_credit() {
 async fn events_forget() {
     let ta = TestApp::new();
     ta.make(&ANN, 1, "Ann's", true).await;
-    ta.make(&BOB, 1, "Bob's", true).await;
+    let bobs = ta.make(&BOB, 1, "Bob's", true).await;
+    ta.call("POST", &format!("/albums/{}/items", bobs.id), &BOB, Some(ids([1]))).await;
     ta.make(&BOB, 2, "Bob's work", true).await;
     // An account that goes, and a library an administrator removes; other events change nothing.
     ta.state.heard("user.deleted", &json!({"user": "2"})).unwrap();
@@ -1430,4 +1432,48 @@ async fn exif_date_beats_the_name() {
     let files = FakeFiles(HashMap::from([("20200101_000000".to_owned(), vec![jpeg_with_exif()])]));
     let d = scan::describe(&files, &Describe { item: "20200101_000000".into(), ..Describe::default() }).await.unwrap();
     assert_ne!(d.fields["taken"], "2020-01-01T00:00:00", "{d:?}");
+}
+
+/// Where pictures were taken goes only to whom the administrator says.
+#[tokio::test]
+async fn places_are_for_whom_the_setting_says() {
+    let ta = TestApp::new();
+    let limited = P { limited: true, ..ANN };
+    let sees = |u: P| {
+        let ta = &ta;
+        async move {
+            let (_, d) = ta.call("GET", "/photos/2001", &u, None).await;
+            let (_, m) = ta.call("GET", "/photos/places?library=2&zoom=14", &u, None).await;
+            let (_, b) = ta.call("GET", "/photos/places?library=2&fit=1", &u, None).await;
+            let on_map = !m["clusters"].as_array().unwrap().is_empty();
+            assert_eq!(d.get("lat").is_some(), on_map, "details and map agree");
+            assert_eq!(b.get("bounds").is_some(), on_map);
+            on_map
+        }
+    };
+    assert!(sees(ANN).await && sees(ADMIN).await);
+    assert!(!sees(limited.clone()).await && !sees(KID).await && !sees(GUEST).await);
+    let set = |v: &str| ta.server.settings.lock().unwrap().insert("locationVisibility".into(), json!(v));
+    set("everyone");
+    assert!(sees(limited.clone()).await);
+    set("admins");
+    assert!(sees(ADMIN).await && !sees(ANN).await);
+    set("something new");
+    assert!(!sees(ANN).await);
+    let mut fields = serde_json::Map::from_iter([("wittyphotos.latitude".to_owned(), json!(1.0)), ("make".to_owned(), json!("Acme"))]);
+    crate::routes::without_place(&mut fields);
+    assert_eq!(fields.keys().collect::<Vec<_>>(), ["make"]);
+}
+
+/// An album with nothing the person may see isn't named to them.
+#[tokio::test]
+async fn albums_with_nothing_to_see_are_not_listed() {
+    let ta = TestApp::new();
+    let al = ta.make(&ANN, 1, "Private trip", true).await;
+    ta.call("POST", &format!("/albums/{}/items", al.id), &ANN, Some(ids([42]))).await;
+    assert_eq!(ta.albums("/albums?library=1", &BOB).await.len(), 1);
+    ta.hide(3, &[42]);
+    assert!(ta.albums("/albums?library=1", &BOB).await.is_empty());
+    assert!(ta.albums("/albums?library=1&item=42", &BOB).await.is_empty());
+    assert_eq!(ta.albums("/albums?library=1", &ANN).await.len(), 1, "their own stays");
 }

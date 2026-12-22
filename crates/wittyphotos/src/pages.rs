@@ -110,6 +110,15 @@ pub struct ScanState {
     pub total: Option<u64>,
 }
 
+/// Whether a person may see where pictures were taken.
+pub async fn sees_places<H: Hosting>(host: &H, who: &Who) -> bool {
+    let Ok(settings) = host.settings().await else { return false };
+    who.sees_places(settings.get(LOCATION).and_then(serde_json::Value::as_str))
+}
+
+/// The administrator's setting of who sees where pictures were taken.
+pub const LOCATION: &str = "locationVisibility";
+
 /// What the page's routes work with.
 pub struct Pages<'a, H: Hosting> {
     /// The database.
@@ -143,6 +152,11 @@ impl<H: Hosting> Pages<'_, H> {
         Albums { db: self.db, host: self.host, who: self.who, max_albums: crate::albums::MAX_ALBUMS_PER_ACCOUNT }
     }
 
+    /// Whether the person may see where pictures were taken. A server that can't say its settings says no.
+    pub async fn sees_places(&self) -> bool {
+        sees_places(self.host, self.who).await
+    }
+
     /// A photo library the person may open, or nothing found.
     async fn open_library(&self, library: &str) -> Result<(), Fail> {
         if self.albums().photo_library(library).await { Ok(()) } else { Err(Fail::not_found()) }
@@ -162,7 +176,7 @@ impl<H: Hosting> Pages<'_, H> {
     /// What a library holds for this person: read from the server, or what was read lately.
     async fn catalogue(&self, ask: &Ask) -> Result<Arc<Catalogue>, Fail> {
         self.open_library(&ask.library).await?;
-        if let Some(c) = self.recent.get(&self.who.id, &ask.library).filter(|_| ask.search.is_empty()) {
+        if let Some(c) = self.recent.get(&self.who.id, &ask.library, crate::photos::fresh_for(self.who)).filter(|_| ask.search.is_empty()) {
             return Ok(c);
         }
         // One library is read at a time, and room is made for it first.
@@ -170,7 +184,7 @@ impl<H: Hosting> Pages<'_, H> {
         if !ask.search.is_empty() {
             return Ok(Arc::new(self.host.read_library(&ask.library, &ask.search).await?));
         }
-        if let Some(c) = self.recent.get(&self.who.id, &ask.library) {
+        if let Some(c) = self.recent.get(&self.who.id, &ask.library, crate::photos::fresh_for(self.who)) {
             return Ok(c);
         }
         let c = Arc::new(self.host.read_library(&ask.library, &[]).await?);
@@ -195,7 +209,9 @@ impl<H: Hosting> Pages<'_, H> {
                 None => ids,
             });
         }
-        Ok(Filter { only, folder: ask.folder.clone(), month: ask.month, bbox: ask.bbox })
+        // A box would tell where a picture is by whether it is in it.
+        let bbox = if ask.bbox.is_some() && self.sees_places().await { ask.bbox } else { None };
+        Ok(Filter { only, folder: ask.folder.clone(), month: ask.month, bbox })
     }
 
     /// GET /photos/months
@@ -238,6 +254,9 @@ impl<H: Hosting> Pages<'_, H> {
         };
         let c = self.catalogue(ask).await?;
         let f = self.filter(ask).await?;
+        if !self.sees_places().await {
+            return Ok(Places { clusters: vec![], truncated: false, bounds: None });
+        }
         if fit {
             return Ok(Places { clusters: vec![], truncated: false, bounds: c.bounds(&f) });
         }
@@ -251,7 +270,11 @@ impl<H: Hosting> Pages<'_, H> {
         let e = self.host.entries(&[id.to_owned()]).await?.into_iter().next().ok_or_else(Fail::not_found)?;
         self.open_library(&e.library).await?;
         let fav = self.db.favorites(&self.who.id, &e.library)?.contains(id);
-        Ok(e.detail(fav))
+        let mut d = e.detail(fav);
+        if !self.sees_places().await {
+            (d.lat, d.lon, d.alt) = Default::default();
+        }
+        Ok(d)
     }
 
     /// PUT /photos/{id}/favorite {on}

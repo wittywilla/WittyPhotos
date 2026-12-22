@@ -14,6 +14,10 @@ use std::path::Path;
 /// file made to have thousands would otherwise cost a walk of the file for each.
 const MAX_CANDIDATES: usize = 4096;
 
+/// How many times over a file's start may be walked while looking. A file made so that every place tried
+/// walks to its end would otherwise cost the square of its size.
+const MOST_PASSES: usize = 4;
+
 /// Whether the bytes start a JPEG.
 pub fn is_jpeg(b: &[u8]) -> bool {
     b.len() >= 2 && b[0] == 0xFF && b[1] == 0xD8
@@ -127,12 +131,14 @@ fn tiff_preview(b: &[u8]) -> (u64, u64) {
 fn largest_jpeg(b: &[u8]) -> (u64, u64) {
     let sig = [0xFF, 0xD8, 0xFF];
     let mut best = (0, 0);
-    let (mut from, mut tried) = (0, 0);
-    while from < b.len() && tried < MAX_CANDIDATES {
+    let (mut from, mut tried, mut walked) = (0, 0, 0_usize);
+    while from < b.len() && tried < MAX_CANDIDATES && walked / MOST_PASSES <= b.len() {
         let Some(i) = b[from..].windows(sig.len()).position(|w| w == sig) else { break };
         let at = from + i;
         let end = jpeg_end(&b[at..]);
         tried += 1;
+        // One that isn't complete was walked as far as it goes, which may be to the end.
+        walked = walked.saturating_add(if end > 0 { end } else { b.len() - at });
         if end > 0 && end as u64 > best.1 {
             best = (at as u64, end as u64);
         }
@@ -143,7 +149,7 @@ fn largest_jpeg(b: &[u8]) -> (u64, u64) {
 
 /// Walks a JPEG's segments to the end-of-image marker, giving its length, or 0 if it is not a
 /// complete JPEG.
-fn jpeg_end(b: &[u8]) -> usize {
+pub(crate) fn jpeg_end(b: &[u8]) -> usize {
     if b.len() < 4 || b[0] != 0xFF || b[1] != 0xD8 {
         return 0;
     }
@@ -184,4 +190,19 @@ fn jpeg_end(b: &[u8]) -> usize {
         }
     }
     0
+}
+
+#[cfg(test)]
+mod budget_tests {
+    use super::*;
+
+    #[test]
+    fn a_file_of_false_starts_is_given_up_on() {
+        // Each start opens a scan that never ends.
+        let one = [0xFF, 0xD8, 0xFF, 0xDA, 0, 2, 0, 0];
+        let many: Vec<u8> = one.iter().copied().cycle().take(8 << 20).collect();
+        let began = std::time::Instant::now();
+        assert_eq!(preview_range(&many).1, 0);
+        assert!(began.elapsed() < std::time::Duration::from_secs(5));
+    }
 }
