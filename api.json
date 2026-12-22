@@ -18,17 +18,20 @@
             "required": true,
             "description": "A photo library the person may open.",
             "schema": {
-              "type": "integer",
-              "minimum": 1
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
             }
           },
           {
             "name": "item",
             "in": "query",
             "required": false,
-            "description": "A picture's number.",
+            "description": "A picture's id.",
             "schema": {
-              "type": "integer"
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
             }
           }
         ],
@@ -44,7 +47,7 @@
             }
           },
           "400": {
-            "description": "`item` isn't a picture's number.",
+            "description": "`item` isn't a picture's id.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -378,7 +381,7 @@
         ],
         "responses": {
           "200": {
-            "description": "The pictures' numbers.",
+            "description": "The pictures' ids.",
             "content": {
               "application/json": {
                 "schema": {
@@ -499,7 +502,7 @@
             }
           },
           "413": {
-            "description": "The body is over 64 KB.",
+            "description": "The body is over 256 KB.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -600,7 +603,7 @@
             }
           },
           "413": {
-            "description": "The body is over 64 KB.",
+            "description": "The body is over 256 KB.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -675,7 +678,9 @@
             "required": true,
             "description": "The item.",
             "schema": {
-              "type": "string"
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
             }
           },
           {
@@ -756,7 +761,9 @@
             "required": true,
             "description": "The item.",
             "schema": {
-              "type": "string"
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
             }
           },
           {
@@ -928,7 +935,7 @@
     "/libraries/{id}/scan": {
       "get": {
         "operationId": "getScan",
-        "summary": "Whether a scan started from the page is still going.",
+        "summary": "How far a library's scan has got.",
         "description": "The page started it, and the server hasn't said it finished.",
         "x-witty-auth": "user",
         "parameters": [
@@ -936,10 +943,11 @@
             "name": "id",
             "in": "path",
             "required": true,
-            "description": "The library's number.",
+            "description": "The library's id.",
             "schema": {
-              "type": "integer",
-              "minimum": 1
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
             }
           }
         ],
@@ -996,10 +1004,11 @@
             "name": "id",
             "in": "path",
             "required": true,
-            "description": "The library's number.",
+            "description": "The library's id.",
             "schema": {
-              "type": "integer",
-              "minimum": 1
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
             }
           }
         ],
@@ -1070,8 +1079,9 @@
             "required": true,
             "description": "A photo library the person may open.",
             "schema": {
-              "type": "integer",
-              "minimum": 1
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
             }
           },
           {
@@ -1180,8 +1190,9 @@
             "required": true,
             "description": "A photo library the person may open.",
             "schema": {
-              "type": "integer",
-              "minimum": 1
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
             }
           },
           {
@@ -1329,8 +1340,9 @@
             "required": true,
             "description": "A photo library the person may open.",
             "schema": {
-              "type": "integer",
-              "minimum": 1
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
             }
           }
         ],
@@ -1391,8 +1403,9 @@
             "required": true,
             "description": "A photo library the person may open.",
             "schema": {
-              "type": "integer",
-              "minimum": 1
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
             }
           },
           {
@@ -1490,10 +1503,11 @@
             "name": "id",
             "in": "path",
             "required": true,
-            "description": "The picture's number.",
+            "description": "The picture's id.",
             "schema": {
-              "type": "integer",
-              "minimum": 1
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
             }
           }
         ],
@@ -1552,10 +1566,11 @@
             "name": "id",
             "in": "path",
             "required": true,
-            "description": "The picture's number.",
+            "description": "The picture's id.",
             "schema": {
-              "type": "integer",
-              "minimum": 1
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
             }
           }
         ],
@@ -1644,10 +1659,11 @@
             "name": "id",
             "in": "path",
             "required": true,
-            "description": "The picture's number.",
+            "description": "The picture's id.",
             "schema": {
-              "type": "integer",
-              "minimum": 1
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
             }
           }
         ],
@@ -1769,7 +1785,8 @@
             "type": "integer"
           },
           "libraryId": {
-            "type": "integer"
+            "type": "string",
+            "maxLength": 200
           },
           "ownerId": {
             "type": "string"
@@ -1793,8 +1810,9 @@
             "description": "Pictures this person may see."
           },
           "coverId": {
-            "type": "integer",
-            "description": "A picture this person may see, or 0."
+            "type": "string",
+            "maxLength": 200,
+            "description": "A picture this person may see, or empty."
           },
           "createdAt": {
             "type": "integer",
@@ -1810,8 +1828,8 @@
         "type": "object",
         "properties": {
           "libraryId": {
-            "type": "integer",
-            "minimum": 1
+            "type": "string",
+            "maxLength": 200
           },
           "name": {
             "type": "string",
@@ -1826,8 +1844,9 @@
             "type": "boolean"
           },
           "coverId": {
-            "type": "integer",
-            "description": "The cover: a picture's number, 0 for the newest picture. Left out or null, it doesn't change."
+            "type": "string",
+            "maxLength": 200,
+            "description": "The cover: a picture's id, empty for the newest picture. Left out or null, it doesn't change."
           }
         }
       },
@@ -1842,7 +1861,9 @@
             "minItems": 1,
             "maxItems": 2000,
             "items": {
-              "type": "integer"
+              "type": "string",
+              "maxLength": 200,
+              "minLength": 1
             }
           }
         }
@@ -1856,7 +1877,8 @@
           "ids": {
             "type": "array",
             "items": {
-              "type": "integer"
+              "type": "string",
+              "maxLength": 200
             }
           }
         }
@@ -1961,7 +1983,8 @@
         ],
         "properties": {
           "id": {
-            "type": "integer"
+            "type": "string",
+            "maxLength": 200
           },
           "name": {
             "type": "string"
@@ -1971,11 +1994,28 @@
       "ScanState": {
         "type": "object",
         "required": [
-          "scanning"
+          "scanning",
+          "done",
+          "found"
         ],
         "properties": {
           "scanning": {
             "type": "boolean"
+          },
+          "done": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Files looked at so far."
+          },
+          "found": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "How many of them became pictures of the library."
+          },
+          "total": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "Files it will look at, once they are counted."
           }
         }
       },
@@ -2010,7 +2050,8 @@
         ],
         "properties": {
           "id": {
-            "type": "integer"
+            "type": "string",
+            "maxLength": 200
           },
           "title": {
             "type": "string"
@@ -2077,7 +2118,8 @@
             "minimum": 1
           },
           "coverId": {
-            "type": "integer"
+            "type": "string",
+            "maxLength": 200
           }
         }
       },
@@ -2156,7 +2198,8 @@
             "minimum": 1
           },
           "coverId": {
-            "type": "integer"
+            "type": "string",
+            "maxLength": 200
           },
           "south": {
             "type": "number"
@@ -2203,7 +2246,8 @@
         ],
         "properties": {
           "id": {
-            "type": "integer"
+            "type": "string",
+            "maxLength": 200
           },
           "title": {
             "type": "string"
@@ -2271,6 +2315,10 @@
           },
           "alt": {
             "type": "number"
+          },
+          "live": {
+            "type": "boolean",
+            "description": "A clip beside the picture: a live photo."
           }
         }
       },

@@ -9,27 +9,33 @@
       "default": false,
       "x-witty-group": "Online map"
     },
-    "mapTiles": {
+    "mapServer": {
       "type": "string",
-      "title": "Online map address",
-      "description": "An https address of map squares with {z}, {x} and {y} in it, such as https://tile.openstreetmap.org/{z}/{x}/{y}.png. Only these providers can be used, because the map's page may load pictures from nowhere else: tile.openstreetmap.org, basemaps.cartocdn.com (with {s} for its servers a, b and c, as https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}.png), tiles.stadiamaps.com, tile.thunderforest.com and server.arcgisonline.com. Use a provider whose terms allow it.",
+      "format": "uri",
+      "title": "Online map server",
+      "description": "The https address of the server your map provider gives you, such as https://tiles.example.org. The map's page may load pictures from this server and from nowhere else outside. It has to be a name on the internet: an address in numbers or in your own network can't be used. Where the provider writes {s} for several servers, name one of them. Use a provider whose terms allow it.",
       "default": "",
+      "maxLength": 299,
+      "x-witty-group": "Online map"
+    },
+    "mapSquares": {
+      "type": "string",
+      "title": "Where the map squares are on it",
+      "description": "The rest of the address, from the first / on, with {z}, {x} and {y} where the provider has them, such as /{z}/{x}/{y}.png. A key the provider gives you goes here too, as in /{z}/{x}/{y}.png?key=abc. Everyone who opens the map can see it.",
+      "default": "/{z}/{x}/{y}.png",
       "maxLength": 399,
       "allOf": [
         {
-          "pattern": "^(|https://[^\"'<> ]*)$"
+          "pattern": "^/[^\"'<>\\\\#\\s]*$"
         },
         {
-          "pattern": "^(|.*\\{z\\}.*)$"
+          "pattern": "\\{z\\}"
         },
         {
-          "pattern": "^(|.*\\{x\\}.*)$"
+          "pattern": "\\{x\\}"
         },
         {
-          "pattern": "^(|.*\\{y\\}.*)$"
-        },
-        {
-          "pattern": "^(|https://((tile\\.openstreetmap|tiles\\.stadiamaps|tile\\.thunderforest|server\\.arcgisonline)\\.(org|com)|(\\{s\\}|a|b|c)\\.basemaps\\.cartocdn\\.com)/.*)$"
+          "pattern": "\\{y\\}"
         }
       ],
       "x-witty-group": "Online map"

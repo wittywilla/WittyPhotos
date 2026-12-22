@@ -9,7 +9,7 @@ use crate::albums::{Albums, MAX_ALBUM_BODY, MAX_ALBUMS_PER_ACCOUNT, MAX_ITEMS_BO
 use crate::host::{CxHost, Hosting};
 use crate::map::online_map;
 use crate::model::{Fail, Who};
-use crate::pages::{Ask, Pages, Scans};
+use crate::pages::{Ask, Pages};
 use crate::photos::Recent;
 use crate::scan::{self, CxFiles};
 use crate::state::State;
@@ -55,14 +55,12 @@ pub struct App {
     pub state: State,
     /// What was read of libraries lately.
     pub recent: Recent,
-    /// The scans the pages started.
-    pub scans: Scans,
 }
 
 impl App {
     /// An app over the module's data folder.
     pub fn new(state: State) -> Self {
-        Self { state, recent: Recent::default(), scans: Scans::default() }
+        Self { state, recent: Recent::default() }
     }
 }
 
@@ -223,7 +221,7 @@ macro_rules! pages {
         let who = who(&$cx)?;
         let db = $app.state.db()?;
         let host = CxHost(&$cx);
-        let $p = Pages { db: &db, host: &host, who: &who, recent: &$app.recent, scans: &$app.scans };
+        let $p = Pages { db: &db, host: &host, who: &who, recent: &$app.recent };
     };
 }
 
@@ -327,8 +325,8 @@ async fn set_favorite(witty::web::State(app): AppState, cx: Cx, Path(id): Path<S
 /// GET /photos/{id}/original: the picture's first file, as the library holds it, for the page to save.
 async fn get_original(cx: Cx, Path(id): Path<String>) -> Result<Response, Fail> {
     who(&cx)?;
-    let item = crate::albums::path_id(&id).ok_or_else(Fail::not_found)?.to_string();
-    let o = scan::original(&CxFiles { cx: &cx, as_module: false }, &item).await?;
+    let item = crate::albums::host_id(&id).ok_or_else(Fail::not_found)?;
+    let o = scan::original(&CxFiles { cx: &cx, as_module: false }, item).await?;
     Ok(original_response(o))
 }
 

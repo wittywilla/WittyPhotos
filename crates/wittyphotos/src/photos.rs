@@ -18,11 +18,16 @@ use witty::host::Item;
 /// The pictures of a library the module will look at: more is cut off, and said so.
 pub const MOST_PICTURES: usize = 200_000;
 
+/// The most room the ids of a library may take, in bytes: 25 each for [`MOST_PICTURES`]. A host with
+/// longer ids gets fewer pictures instead of a module over its memory limit.
+pub const MOST_ID_BYTES: usize = 5_000_000;
+
 /// How long what was read of a library stays good.
 pub const FRESH: Duration = Duration::from_secs(30);
 
 /// How many libraries (for each person) are kept at once. With [`MOST_PICTURES`] of
-/// [`BYTES_PER_PICTURE`] each, two cost at most 9.6 MB, and one more being read at most 9.5 MB.
+/// [`BYTES_PER_PICTURE`] and [`MOST_ID_BYTES`], two cost at most 20 MB and the names of their folders;
+/// on a server, whose ids are short, about 14 MB.
 const KEPT: usize = 2;
 
 /// What the timeline keeps of one picture, in bytes.
@@ -89,10 +94,10 @@ pub fn year_month(t: i64) -> i64 {
 /// What the module reads of one picture.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Entry {
-    /// The item's number on the server.
-    pub id: i64,
+    /// The item's id.
+    pub id: String,
     /// The library it is in.
-    pub library: i64,
+    pub library: String,
     /// Its title.
     pub title: String,
     /// A video, not a picture.
@@ -135,10 +140,10 @@ pub struct Entry {
     pub alt: f64,
 }
 
-/// Reads what the server says of an item. None for what isn't a number the module can keep.
+/// Reads what the server says of an item. None for one without an id the module can keep.
 pub fn entry_of(item: &Item) -> Option<Entry> {
-    let id = item.id.parse::<i64>().ok().filter(|&n| n > 0)?;
-    let library = item.library.parse::<i64>().ok().filter(|&n| n > 0)?;
+    let id = crate::albums::host_id(&item.id)?.to_owned();
+    let library = crate::albums::host_id(&item.library)?.to_owned();
     let taken = clock_seconds(&text(item, "taken"))
         .or_else(|| number(item, "takenUnix").map(|n| n as i64))
         .or_else(|| {
@@ -186,8 +191,8 @@ pub fn entry_of(item: &Item) -> Option<Entry> {
 #[derive(Debug, Clone, Serialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct Photo {
-    /// The item's number.
-    pub id: i64,
+    /// The item's id.
+    pub id: String,
     /// Its title.
     pub title: String,
     /// `photo` or `video`.
@@ -248,7 +253,7 @@ impl Entry {
     /// For a grid.
     pub fn photo(&self, favorite: bool) -> Photo {
         Photo {
-            id: self.id,
+            id: self.id.clone(),
             title: self.title.clone(),
             kind: if self.video { "video" } else { "photo" },
             taken_at: self.taken,
@@ -300,7 +305,9 @@ const OTHER_FOLDERS: &str = "Other folders";
 /// What the timeline keeps of a picture.
 #[derive(Debug, Clone, Copy)]
 struct Slim {
+    /// Where its id starts in [`Catalogue::ids`], and how long it is.
     id: u32,
+    len: u8,
     folder: u16,
     flags: u8,
     taken: i64,
@@ -308,10 +315,16 @@ struct Slim {
     lon: f32,
 }
 
+fn id_in<'a>(ids: &'a str, p: &Slim) -> &'a str {
+    &ids[p.id as usize..p.id as usize + usize::from(p.len)]
+}
+
 /// A library as the person sees it, newest first.
 #[derive(Debug, Default)]
 pub struct Catalogue {
     pics: Vec<Slim>,
+    /// Every picture's id, one after the other: a few bytes each, and no allocation of its own.
+    ids: String,
     folders: Vec<String>,
 }
 
@@ -319,6 +332,7 @@ pub struct Catalogue {
 #[derive(Default)]
 pub struct Builder {
     pics: Vec<Slim>,
+    ids: String,
     folders: Vec<String>,
     at: HashMap<String, u16>,
     cut: bool,
@@ -327,7 +341,7 @@ pub struct Builder {
 impl Builder {
     /// Whether more pictures would be too many.
     pub fn full(&self) -> bool {
-        self.pics.len() >= MOST_PICTURES
+        self.pics.len() >= MOST_PICTURES || self.ids.len() >= MOST_ID_BYTES
     }
 
     /// Adds a picture.
@@ -336,11 +350,12 @@ impl Builder {
             self.cut = true;
             return;
         }
-        // An id past 32 bits is not one a server hands out; such a picture is left out, and said so.
-        let Ok(id) = u32::try_from(e.id) else {
+        // Ids are at most 200 characters (`host_id`), so both fit; one that didn't is left out, and said so.
+        let (Ok(id), Ok(len)) = (u32::try_from(self.ids.len()), u8::try_from(e.id.len())) else {
             self.cut = true;
             return;
         };
+        self.ids.push_str(&e.id);
         let folder = match self.at.get(&e.folder) {
             Some(&i) => i,
             None if self.folders.len() < MOST_FOLDERS => {
@@ -363,19 +378,22 @@ impl Builder {
             (Some(a), Some(o)) => (a as f32, o as f32, PLACED),
             _ => (0.0, 0.0, 0),
         };
-        self.pics.push(Slim { id, taken: e.taken, folder, lat, lon, flags: placed | if e.video { VIDEO } else { 0 } });
+        self.pics.push(Slim { id, len, taken: e.taken, folder, lat, lon, flags: placed | if e.video { VIDEO } else { 0 } });
     }
 
     /// The library, newest first. A picture with no date comes last.
     pub fn finish(mut self) -> Catalogue {
-        let key = |p: &Slim| (p.taken > 0, p.taken, p.id);
         self.pics.shrink_to_fit();
+        self.ids.shrink_to_fit();
         self.folders.shrink_to_fit();
-        self.pics.sort_unstable_by_key(|p| std::cmp::Reverse(key(p)));
+        // Taken at the same moment: the later id first (a longer number is a later one).
+        let ids = &self.ids;
+        let key = |p: &Slim| (p.taken > 0, p.taken, p.len, id_in(ids, p));
+        self.pics.sort_unstable_by(|a, b| key(b).cmp(&key(a)));
         if self.cut {
             tracing::warn!(cat = "library", most = MOST_PICTURES, "a library has more pictures than the timeline reads");
         }
-        Catalogue { pics: self.pics, folders: self.folders }
+        Catalogue { pics: self.pics, ids: self.ids, folders: self.folders }
     }
 }
 
@@ -383,7 +401,7 @@ impl Builder {
 #[derive(Debug, Default, Clone)]
 pub struct Filter {
     /// Only these pictures (an album's, the favourites).
-    pub only: Option<HashSet<i64>>,
+    pub only: Option<HashSet<String>>,
     /// Only this folder, "" for the top one.
     pub folder: Option<String>,
     /// Only this month, 0 for those with no date.
@@ -426,9 +444,15 @@ impl BBox {
 }
 
 impl Catalogue {
-    /// What it costs in memory, in bytes: the pictures at their capacity, and the folder names.
+    /// A picture's id.
+    fn id(&self, p: &Slim) -> &str {
+        id_in(&self.ids, p)
+    }
+
+    /// What it costs in memory, in bytes: the pictures at their capacity, their ids, and the folder names.
     pub fn bytes(&self) -> usize {
         self.pics.capacity() * BYTES_PER_PICTURE
+            + self.ids.capacity()
             + self.folders.capacity() * std::mem::size_of::<String>()
             + self.folders.iter().map(String::capacity).sum::<usize>()
     }
@@ -436,7 +460,7 @@ impl Catalogue {
     fn pick<'a>(&'a self, f: &'a Filter) -> impl Iterator<Item = &'a Slim> + 'a {
         let folder = f.folder.as_ref().map(|name| self.folders.iter().position(|x| x == name).map(|i| i as u32));
         self.pics.iter().filter(move |p| {
-            f.only.as_ref().is_none_or(|s| s.contains(&i64::from(p.id)))
+            f.only.as_ref().is_none_or(|s| s.contains(self.id(p)))
                 && folder.is_none_or(|i| i == Some(u32::from(p.folder)))
                 && f.month.is_none_or(|m| year_month(p.taken) == m)
                 && f.bbox.is_none_or(|b| p.flags & PLACED != 0 && b.holds(deg(p.lat), deg(p.lon)))
@@ -456,11 +480,11 @@ impl Catalogue {
         out
     }
 
-    /// A page of numbers, newest first, starting `from` pictures in; and where the next starts.
-    pub fn page(&self, f: &Filter, from: usize, limit: usize) -> (Vec<i64>, Option<usize>) {
+    /// A page of ids, newest first, starting `from` pictures in; and where the next starts.
+    pub fn page(&self, f: &Filter, from: usize, limit: usize) -> (Vec<String>, Option<usize>) {
         let limit = limit.clamp(1, MOST_PER_PAGE);
         let mut it = self.pick(f).skip(from);
-        let ids: Vec<i64> = it.by_ref().take(limit).map(|p| i64::from(p.id)).collect();
+        let ids: Vec<String> = it.by_ref().take(limit).map(|p| self.id(p).to_owned()).collect();
         let more = it.next().is_some();
         let next = more.then_some(from + ids.len());
         (ids, next)
@@ -474,7 +498,7 @@ impl Catalogue {
             let r = rows[p.folder as usize].get_or_insert_with(|| FolderRow {
                 folder: self.folders[p.folder as usize].clone(),
                 count: 0,
-                cover_id: i64::from(p.id),
+                cover_id: self.id(p).to_owned(),
             });
             r.count += 1;
         }
@@ -510,7 +534,7 @@ impl Catalogue {
                 lat: 0.0,
                 lon: 0.0,
                 count: 0,
-                cover_id: i64::from(p.id),
+                cover_id: self.id(p).to_owned(),
                 south: la,
                 west: lo,
                 north: la,
@@ -561,7 +585,7 @@ pub struct FolderRow {
     /// How many pictures it holds.
     pub count: usize,
     /// The newest.
-    pub cover_id: i64,
+    pub cover_id: String,
 }
 
 /// The box around the pictures with a place.
@@ -590,7 +614,7 @@ pub struct Group {
     /// How many pictures.
     pub count: usize,
     /// The newest, as the pin's picture.
-    pub cover_id: i64,
+    pub cover_id: String,
     /// The box round its pictures.
     pub south: f64,
     /// The box round its pictures.
@@ -606,7 +630,7 @@ pub struct Group {
 }
 
 /// One library read for one person: (person, library, when, what).
-type Kept = (String, i64, Instant, Arc<Catalogue>);
+type Kept = (String, String, Instant, Arc<Catalogue>);
 
 /// What was read of libraries lately, so a page that asks many questions reads each only once.
 #[derive(Default)]
@@ -618,7 +642,7 @@ pub struct Recent {
 
 impl Recent {
     /// What was read of a library for a person, if it is still good.
-    pub fn get(&self, person: &str, library: i64) -> Option<Arc<Catalogue>> {
+    pub fn get(&self, person: &str, library: &str) -> Option<Arc<Catalogue>> {
         let mut kept = self.kept.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
         kept.retain(|k| k.2.elapsed() < FRESH);
         kept.iter().find(|k| k.0 == person && k.1 == library).map(|k| k.3.clone())
@@ -637,18 +661,18 @@ impl Recent {
     }
 
     /// Keeps what was read.
-    pub fn put(&self, person: &str, library: i64, c: Arc<Catalogue>) {
+    pub fn put(&self, person: &str, library: &str, c: Arc<Catalogue>) {
         let mut kept = self.kept.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
         kept.retain(|k| !(k.0 == person && k.1 == library) && k.2.elapsed() < FRESH);
         tracing::debug!(cat = "library", library, bytes = c.bytes(), "a library is kept");
-        kept.push((person.to_owned(), library, Instant::now(), c));
+        kept.push((person.to_owned(), library.to_owned(), Instant::now(), c));
         while kept.len() > KEPT {
             kept.remove(0);
         }
     }
 
     /// A scan finished: what was read of the library is out of date.
-    pub fn forget_library(&self, library: i64) {
+    pub fn forget_library(&self, library: &str) {
         self.kept.lock().unwrap_or_else(std::sync::PoisonError::into_inner).retain(|k| k.1 != library);
     }
 }

@@ -5,29 +5,27 @@
 //! never shows anyone a picture they couldn't open in the library.
 
 use crate::model::Fail;
+use crate::pages::ScanState;
 use crate::photos::{Builder, Catalogue, Entry, entry_of};
 use serde_json::Value;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::future::Future;
 use witty::{
     Cx,
-    host::{GetItemParams, HostClient, ListItemsParams, PersonSettings},
+    host::{HostClient, Item, LibraryScan, ListItemsParams, PersonSettings},
 };
 
 /// The kind of library WittyPhotos serves.
 pub const LIBRARY_KIND: &str = "photos";
 
-/// How many calls for single pictures go at once.
-const AT_ONCE: usize = 16;
-
 /// How many pictures one call to the server may list.
-const PAGE: i64 = 500;
+const PAGE: usize = 500;
 
 /// What the module needs to know about a picture.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ItemInfo {
     /// The photo library it is in.
-    pub library: i64,
+    pub library: String,
     /// Its title.
     pub title: String,
     /// The id of its upright picture (`pictures.poster`), which an app draws at
@@ -38,32 +36,35 @@ pub struct ItemInfo {
 /// The server, as the person who is asking.
 pub trait Hosting: Send + Sync {
     /// The photo libraries the person may open.
-    fn photo_libraries(&self) -> impl Future<Output = Result<Vec<i64>, Fail>> + Send;
+    fn photo_libraries(&self) -> impl Future<Output = Result<Vec<String>, Fail>> + Send;
 
     /// Whether the server shows the person at least one picture in a library.
-    fn has_items(&self, library: i64) -> impl Future<Output = Result<bool, Fail>> + Send;
+    fn has_items(&self, library: &str) -> impl Future<Output = Result<bool, Fail>> + Send;
 
     /// Those of these pictures the person may see, in a photo library, with where they are.
-    fn items(&self, ids: &[i64]) -> impl Future<Output = Result<HashMap<i64, ItemInfo>, Fail>> + Send;
+    fn items(&self, ids: &[String]) -> impl Future<Output = Result<HashMap<String, ItemInfo>, Fail>> + Send;
 
-    /// Account names by number. Empty when the server won't say.
+    /// Account names by id. Empty when the server won't say.
     fn users(&self) -> impl Future<Output = HashMap<String, String>> + Send;
 
     /// The module's settings, as an administrator set them.
     fn settings(&self) -> impl Future<Output = Result<BTreeMap<String, Value>, Fail>> + Send;
 
     /// The photo libraries the person may open, with their names, in the server's order.
-    fn photo_library_names(&self) -> impl Future<Output = Result<Vec<(i64, String)>, Fail>> + Send;
+    fn photo_library_names(&self) -> impl Future<Output = Result<Vec<(String, String)>, Fail>> + Send;
 
     /// One page of a photo library as the person sees it, and where the next page starts.
-    fn page(&self, library: i64, cursor: Option<String>) -> impl Future<Output = Result<(Vec<Entry>, Option<String>), Fail>> + Send;
+    fn page(&self, library: &str, cursor: Option<String>) -> impl Future<Output = Result<(Vec<Entry>, Option<String>), Fail>> + Send;
 
     /// What the server says of these pictures, those the person may see, in the order asked. At
     /// most 500 at once.
-    fn entries(&self, ids: &[i64]) -> impl Future<Output = Result<Vec<Entry>, Fail>> + Send;
+    fn entries(&self, ids: &[String]) -> impl Future<Output = Result<Vec<Entry>, Fail>> + Send;
 
     /// Asks the server to scan a library again.
-    fn rescan(&self, library: i64) -> impl Future<Output = Result<(), Fail>> + Send;
+    fn rescan(&self, library: &str) -> impl Future<Output = Result<(), Fail>> + Send;
+
+    /// How far the scan of a library has got.
+    fn scan(&self, library: &str) -> impl Future<Output = Result<ScanState, Fail>> + Send;
 
     /// What the person has set for themselves, with the defaults filled in.
     fn my_settings(&self) -> impl Future<Output = Result<BTreeMap<String, Value>, Fail>> + Send;
@@ -73,7 +74,7 @@ pub trait Hosting: Send + Sync {
 
     /// A library's pictures as the person sees them, read page by page: all of them, or those that
     /// match every one of the words. The most that is read is [`crate::photos::MOST_PICTURES`].
-    fn read_library(&self, library: i64, search: &[String]) -> impl Future<Output = Result<Catalogue, Fail>> + Send {
+    fn read_library(&self, library: &str, search: &[String]) -> impl Future<Output = Result<Catalogue, Fail>> + Send {
         async move {
             let mut b = Builder::default();
             let mut cursor = None;
@@ -95,57 +96,53 @@ pub trait Hosting: Send + Sync {
 /// The server, over a handler's [`Cx`].
 pub struct CxHost<'a>(pub &'a Cx);
 
-fn number(id: &str) -> Option<i64> {
-    id.parse().ok().filter(|&n| n > 0)
+/// What the host says of a scan, as the page is told it. `total` is newer than the Module SDK this
+/// builds with may be, so it is read by its name: a host that doesn't count files first leaves it out.
+fn scan_state(s: &LibraryScan) -> ScanState {
+    let count = |n: i64| u64::try_from(n).unwrap_or(0);
+    let total = serde_json::to_value(s).ok().and_then(|v| v.get("total").and_then(Value::as_u64)).filter(|&t| t > 0);
+    ScanState { scanning: s.running, done: count(s.done), found: count(s.found), total }
 }
 
 impl CxHost<'_> {
-    async fn libraries_of(host: &HostClient) -> Result<HashSet<i64>, Fail> {
+    async fn libraries_of(host: &HostClient) -> Result<HashSet<String>, Fail> {
         let libs = host.list_libraries().await.map_err(|p| Fail::from_host(&p))?;
-        Ok(libs.libraries.iter().filter(|l| l.kind == LIBRARY_KIND).filter_map(|l| number(&l.id)).collect())
+        Ok(libs.libraries.into_iter().filter(|l| l.kind == LIBRARY_KIND).map(|l| l.id).collect())
+    }
+
+    /// Those of these items the person may see, in the order the host gives them. The host leaves out what
+    /// isn't there or isn't theirs.
+    async fn some(&self, ids: &[String]) -> Result<Vec<Item>, Fail> {
+        if ids.is_empty() {
+            return Ok(vec![]);
+        }
+        let q = ListItemsParams { ids: Some(ids.join(",")), limit: Some(PAGE as i64), ..Default::default() };
+        Ok(self.0.host().list_items(&q).await.map_err(|p| Fail::from_host(&p))?.items)
     }
 }
 
 impl Hosting for CxHost<'_> {
-    async fn photo_libraries(&self) -> Result<Vec<i64>, Fail> {
+    async fn photo_libraries(&self) -> Result<Vec<String>, Fail> {
         Ok(Self::libraries_of(self.0.host()).await?.into_iter().collect())
     }
 
-    async fn has_items(&self, library: i64) -> Result<bool, Fail> {
-        let q = ListItemsParams { library: Some(library.to_string()), limit: Some(1), ..Default::default() };
+    async fn has_items(&self, library: &str) -> Result<bool, Fail> {
+        let q = ListItemsParams { library: Some(library.to_owned()), limit: Some(1), ..Default::default() };
         let page = self.0.host().list_items(&q).await.map_err(|p| Fail::from_host(&p))?;
         Ok(!page.items.is_empty())
     }
 
-    async fn items(&self, ids: &[i64]) -> Result<HashMap<i64, ItemInfo>, Fail> {
-        let mut want: Vec<i64> = ids.iter().copied().filter(|&n| n > 0).collect();
-        want.sort_unstable();
-        want.dedup();
+    async fn items(&self, ids: &[String]) -> Result<HashMap<String, ItemInfo>, Fail> {
+        let want: Vec<String> = ids.iter().collect::<std::collections::BTreeSet<_>>().into_iter().cloned().collect();
         if want.is_empty() {
             return Ok(HashMap::new());
         }
         let photo = Self::libraries_of(self.0.host()).await?;
         let mut out = HashMap::new();
-        let mut running = tokio::task::JoinSet::new();
-        let mut next = want.into_iter();
-        loop {
-            while running.len() < AT_ONCE {
-                let Some(id) = next.next() else { break };
-                let host = self.0.host().clone();
-                running.spawn(async move { (id, host.get_item(&id.to_string(), &GetItemParams::default()).await) });
-            }
-            let Some(done) = running.join_next().await else { break };
-            let (id, got) = done.map_err(Fail::failed)?;
-            match got {
-                Ok(item) => {
-                    if let Some(library) = number(&item.library).filter(|l| photo.contains(l)) {
-                        let poster = item.pictures.and_then(|p| p.poster);
-                        out.insert(id, ItemInfo { library, title: item.title, poster });
-                    }
-                }
-                // Not there, or not for this person: not theirs to see.
-                Err(p) if p.status == 404 || p.status == 403 => {}
-                Err(p) => return Err(Fail::from_host(&p)),
+        for some in want.chunks(PAGE) {
+            for item in self.some(some).await?.into_iter().filter(|i| photo.contains(&i.library)) {
+                let poster = item.pictures.and_then(|p| p.poster);
+                out.insert(item.id, ItemInfo { library: item.library, title: item.title, poster });
             }
         }
         Ok(out)
@@ -162,29 +159,31 @@ impl Hosting for CxHost<'_> {
         Ok(self.0.host_as_module().get_settings().await.map_err(|p| Fail::from_host(&p))?.values)
     }
 
-    async fn photo_library_names(&self) -> Result<Vec<(i64, String)>, Fail> {
+    async fn photo_library_names(&self) -> Result<Vec<(String, String)>, Fail> {
         let libs = self.0.host().list_libraries().await.map_err(|p| Fail::from_host(&p))?;
-        Ok(libs.libraries.into_iter().filter(|l| l.kind == LIBRARY_KIND).filter_map(|l| Some((number(&l.id)?, l.name))).collect())
+        Ok(libs.libraries.into_iter().filter(|l| l.kind == LIBRARY_KIND).map(|l| (l.id, l.name)).collect())
     }
 
-    async fn page(&self, library: i64, cursor: Option<String>) -> Result<(Vec<Entry>, Option<String>), Fail> {
-        let q = ListItemsParams { library: Some(library.to_string()), limit: Some(PAGE), cursor, ..Default::default() };
+    async fn page(&self, library: &str, cursor: Option<String>) -> Result<(Vec<Entry>, Option<String>), Fail> {
+        let q = ListItemsParams { library: Some(library.to_owned()), limit: Some(PAGE as i64), cursor, ..Default::default() };
         let page = self.0.host().list_items(&q).await.map_err(|p| Fail::from_host(&p))?;
         Ok((page.items.iter().filter_map(entry_of).collect(), page.next))
     }
 
-    async fn entries(&self, ids: &[i64]) -> Result<Vec<Entry>, Fail> {
-        if ids.is_empty() {
-            return Ok(vec![]);
-        }
-        let list = ids.iter().take(PAGE as usize).map(i64::to_string).collect::<Vec<_>>().join(",");
-        let q = ListItemsParams { ids: Some(list), limit: Some(PAGE), ..Default::default() };
-        let page = self.0.host().list_items(&q).await.map_err(|p| Fail::from_host(&p))?;
-        Ok(page.items.iter().filter_map(entry_of).collect())
+    async fn entries(&self, ids: &[String]) -> Result<Vec<Entry>, Fail> {
+        let found = self.some(&ids[..ids.len().min(PAGE)]).await?;
+        // In the order asked, whatever order the host answers in.
+        let mut by_id: HashMap<&str, &Item> = found.iter().map(|i| (i.id.as_str(), i)).collect();
+        Ok(ids.iter().filter_map(|id| by_id.remove(id.as_str())).filter_map(entry_of).collect())
     }
 
-    async fn rescan(&self, library: i64) -> Result<(), Fail> {
-        self.0.host_as_module().rescan_library(&library.to_string()).await.map(drop).map_err(|p| Fail::from_host(&p))
+    async fn rescan(&self, library: &str) -> Result<(), Fail> {
+        self.0.host_as_module().rescan_library(library).await.map(drop).map_err(|p| Fail::from_host(&p))
+    }
+
+    async fn scan(&self, library: &str) -> Result<ScanState, Fail> {
+        let s = self.0.host_as_module().get_library_scan(library).await.map_err(|p| Fail::from_host(&p))?;
+        Ok(scan_state(&s))
     }
 
     async fn my_settings(&self) -> Result<BTreeMap<String, Value>, Fail> {

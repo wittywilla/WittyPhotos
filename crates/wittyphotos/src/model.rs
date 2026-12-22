@@ -110,7 +110,7 @@ pub struct Album {
     /// Its number.
     pub id: i64,
     /// The photo library it is in.
-    pub library_id: i64,
+    pub library_id: String,
     /// The account that made it.
     pub owner_id: String,
     /// That account's name, when known.
@@ -123,8 +123,8 @@ pub struct Album {
     pub shared: bool,
     /// How many of its pictures this person may see.
     pub count: usize,
-    /// The cover, a picture this person may see, or 0.
-    pub cover_id: i64,
+    /// The cover, a picture this person may see, or empty.
+    pub cover_id: String,
     /// The server's picture id of the cover's upright picture, for the sources. Not sent by the routes.
     #[serde(skip)]
     pub cover_poster: Option<String>,

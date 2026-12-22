@@ -10,7 +10,7 @@
       "kind": "library",
       "title": "{library}",
       "icon": "photo",
-      "description": "A photo library: WittyPhotos' timeline view (timeline, albums, favourites, folders, viewer) where the app can draw web views; elsewhere its albums, then every photo, newest first.",
+      "description": "A photo library: WittyPhotos' timeline view (timeline, albums, favourites, folders, viewer) where the app can draw web views; elsewhere a way to make an album, the albums, the favourites, then every photo, newest first.",
       "match": {
         "libraryKind": "photos"
       },
@@ -25,6 +25,17 @@
           },
           "children": [
             {
+              "id": "tools",
+              "component": "List",
+              "props": {
+                "empty": "hide"
+              },
+              "source": {
+                "library": "$library",
+                "type": "wittyphotos.albumTools"
+              }
+            },
+            {
               "id": "albums",
               "component": "Shelf",
               "props": {
@@ -36,6 +47,21 @@
               "source": {
                 "library": "$library",
                 "type": "wittyphotos.albums"
+              }
+            },
+            {
+              "id": "favorites",
+              "component": "Shelf",
+              "props": {
+                "cardStyle": "photo",
+                "empty": "hide",
+                "seeAll": "never",
+                "showTitles": false,
+                "title": "Favourites"
+              },
+              "source": {
+                "library": "$library",
+                "type": "wittyphotos.favorites"
               }
             },
             {
@@ -61,7 +87,7 @@
       "kind": "photos",
       "title": "Photos",
       "icon": "photo",
-      "description": "Every photo library together, newest first, then the albums in each.",
+      "description": "Every photo library together, newest first, then the albums and favourites in each, and the way to each library's map and albums.",
       "sections": [
         {
           "id": "recent",
@@ -105,6 +131,38 @@
               "photos"
             ]
           }
+        },
+        {
+          "id": "favorites",
+          "component": "Shelf",
+          "props": {
+            "cardStyle": "photo",
+            "empty": "hide",
+            "seeAll": "never",
+            "showTitles": false,
+            "title": "Favourites in {each}"
+          },
+          "source": {
+            "library": "$each",
+            "type": "wittyphotos.favorites"
+          },
+          "repeat": {
+            "over": "libraries",
+            "kinds": [
+              "photos"
+            ]
+          }
+        },
+        {
+          "id": "places",
+          "component": "List",
+          "props": {
+            "title": "Maps and albums",
+            "empty": "hide"
+          },
+          "source": {
+            "type": "wittyphotos.places"
+          }
         }
       ]
     },
@@ -113,16 +171,27 @@
       "kind": "custom",
       "title": "{title}",
       "icon": "collection",
-      "description": "A photo library's albums on every app: the person's own and the shared ones, each opening its pictures. Opened with ?item=<library id>&name=<its name>.",
+      "description": "A photo library's albums on every app: the person's own and the shared ones, each opening its pictures, and a way to make one. Opened with ?item=<library id>&name=<its name>.",
       "scope": "wittyphotos",
       "sections": [
+        {
+          "id": "tools",
+          "component": "List",
+          "props": {
+            "empty": "hide"
+          },
+          "source": {
+            "library": "$item",
+            "type": "wittyphotos.albumTools"
+          }
+        },
         {
           "id": "albums",
           "component": "Grid",
           "props": {
             "cardStyle": "photo",
             "empty": "message",
-            "emptyText": "No albums yet. Albums are made in a browser or the desktop app."
+            "emptyText": "No albums yet. Albums you make, and those shared with you, appear here."
           },
           "source": {
             "library": "$item",
@@ -136,7 +205,7 @@
       "kind": "custom",
       "title": "{title}",
       "icon": "photo",
-      "description": "One album's pictures on every app, newest added first, each opening as in its library. Opened with ?item=<album id>&name=<its name>.",
+      "description": "One album's pictures on every app, newest added first, each opening as in its library; its owner changes or deletes it here. Opened with ?item=<album id>&name=<its name>.",
       "scope": "wittyphotos",
       "sections": [
         {
@@ -151,6 +220,127 @@
           "source": {
             "album": "$item",
             "type": "wittyphotos.album"
+          }
+        },
+        {
+          "id": "tools",
+          "component": "List",
+          "props": {
+            "empty": "hide"
+          },
+          "source": {
+            "album": "$item",
+            "type": "wittyphotos.albumTools"
+          }
+        }
+      ]
+    },
+    {
+      "id": "wittyphotos-album-new",
+      "kind": "custom",
+      "title": "{title}",
+      "icon": "collection",
+      "description": "The form that makes an album in a photo library. Opened with ?item=<library id>&name=<title>.",
+      "scope": "wittyphotos",
+      "sections": [
+        {
+          "id": "form",
+          "component": "Form",
+          "props": {
+            "title": "New album",
+            "op": "wittyphotos:album.make",
+            "item": "$item",
+            "submitLabel": "Make album",
+            "cancelLabel": "Cancel"
+          },
+          "when": {
+            "profileKind": [
+              "adult"
+            ]
+          },
+          "children": [
+            {
+              "id": "rows",
+              "component": "List",
+              "props": {
+                "title": "",
+                "empty": "message",
+                "emptyText": "This can't be changed here. It may be gone, or belong to someone else."
+              },
+              "source": {
+                "library": "$item",
+                "type": "wittyphotos.albumForm"
+              }
+            }
+          ]
+        },
+        {
+          "id": "not-yours",
+          "component": "Text",
+          "props": {
+            "role": "body",
+            "text": "Albums are made and changed by grown-up profiles. Shared albums are there for everyone to look at."
+          },
+          "when": {
+            "profileKind": [
+              "kids",
+              "guest"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "wittyphotos-album-edit",
+      "kind": "custom",
+      "title": "{title}",
+      "icon": "collection",
+      "description": "The form that changes an album's name, description and who sees it. Opened with ?item=<album id>&name=<its name>.",
+      "scope": "wittyphotos",
+      "sections": [
+        {
+          "id": "form",
+          "component": "Form",
+          "props": {
+            "title": "Album details",
+            "op": "wittyphotos:album.change",
+            "item": "$item",
+            "submitLabel": "Save",
+            "cancelLabel": "Cancel"
+          },
+          "when": {
+            "profileKind": [
+              "adult"
+            ]
+          },
+          "children": [
+            {
+              "id": "rows",
+              "component": "List",
+              "props": {
+                "title": "",
+                "empty": "message",
+                "emptyText": "This can't be changed here. It may be gone, or belong to someone else."
+              },
+              "source": {
+                "album": "$item",
+                "type": "wittyphotos.albumForm"
+              }
+            }
+          ]
+        },
+        {
+          "id": "not-yours",
+          "component": "Text",
+          "props": {
+            "role": "body",
+            "text": "Albums are made and changed by grown-up profiles. Shared albums are there for everyone to look at."
+          },
+          "when": {
+            "profileKind": [
+              "kids",
+              "guest"
+            ]
           }
         }
       ]
@@ -321,7 +511,193 @@
         "photo"
       ],
       "cardStyle": "photo",
+      "paged": true
+    },
+    {
+      "type": "wittyphotos.favorites",
+      "label": "Favourite photos",
+      "description": "The pictures the person keeps under the heart in a photo library, the newest kept first.",
+      "icon": "heart",
+      "category": "library",
+      "params": [
+        {
+          "name": "library",
+          "type": "ref",
+          "label": "Library",
+          "help": "The photo library's ID: $library on its page, $item on its albums page, $each over libraries.",
+          "required": true
+        }
+      ],
+      "yields": [
+        "photo"
+      ],
+      "cardStyle": "photo",
+      "paged": true,
+      "title": "Favourites"
+    },
+    {
+      "type": "wittyphotos.albumTools",
+      "label": "Album buttons",
+      "description": "With a library: New album. With an album: what it says about itself, Album details and Delete album, for those who may change it.",
+      "icon": "collection",
+      "category": "library",
+      "params": [
+        {
+          "name": "library",
+          "type": "ref",
+          "label": "Library",
+          "help": "The photo library's ID: $library on its page, $item on its albums page, $each over libraries.",
+          "required": false
+        },
+        {
+          "name": "album",
+          "type": "ref",
+          "label": "Album",
+          "help": "The album's ID, $item on its page.",
+          "required": false
+        }
+      ],
+      "yields": [
+        "view"
+      ],
       "paged": false
+    },
+    {
+      "type": "wittyphotos.albumForm",
+      "label": "Album form",
+      "description": "The rows of the form that makes an album in a library, or changes one.",
+      "icon": "collection",
+      "category": "library",
+      "params": [
+        {
+          "name": "library",
+          "type": "ref",
+          "label": "Library",
+          "help": "The photo library's ID: $library on its page, $item on its albums page, $each over libraries.",
+          "required": false
+        },
+        {
+          "name": "album",
+          "type": "ref",
+          "label": "Album",
+          "help": "The album's ID, $item on its page.",
+          "required": false
+        }
+      ],
+      "yields": [
+        "view"
+      ],
+      "paged": false
+    },
+    {
+      "type": "wittyphotos.places",
+      "label": "Photo maps and albums",
+      "description": "The way to each photo library's map and albums.",
+      "icon": "globe",
+      "category": "library",
+      "params": [],
+      "yields": [
+        "view"
+      ],
+      "paged": false
+    }
+  ],
+  "commands": [
+    {
+      "op": "wittyphotos:album.make",
+      "label": "Make an album",
+      "description": "Makes an album in the photo library (item) and opens it.",
+      "params": [
+        {
+          "name": "name",
+          "type": "string",
+          "label": "Name",
+          "required": true,
+          "maxLength": 200
+        },
+        {
+          "name": "description",
+          "type": "string",
+          "label": "Description",
+          "maxLength": 4000
+        },
+        {
+          "name": "shared",
+          "type": "bool",
+          "label": "Shared"
+        }
+      ]
+    },
+    {
+      "op": "wittyphotos:album.change",
+      "label": "Change an album",
+      "description": "Changes the album's (item) name, description and who sees it.",
+      "params": [
+        {
+          "name": "name",
+          "type": "string",
+          "label": "Name",
+          "required": true,
+          "maxLength": 200
+        },
+        {
+          "name": "description",
+          "type": "string",
+          "label": "Description",
+          "maxLength": 4000
+        },
+        {
+          "name": "shared",
+          "type": "bool",
+          "label": "Shared"
+        }
+      ]
+    },
+    {
+      "op": "wittyphotos:album.delete",
+      "label": "Delete an album",
+      "description": "Deletes the album (item). Its pictures stay in the library."
+    },
+    {
+      "op": "wittyphotos:album.cover",
+      "label": "Use as the album's cover",
+      "description": "Makes the picture (item) the album's cover.",
+      "params": [
+        {
+          "name": "album",
+          "type": "string",
+          "label": "Album",
+          "required": true,
+          "maxLength": 20
+        }
+      ]
+    },
+    {
+      "op": "wittyphotos:album.remove",
+      "label": "Remove from an album",
+      "description": "Takes the picture (item) out of the album. It stays in the library.",
+      "params": [
+        {
+          "name": "album",
+          "type": "string",
+          "label": "Album",
+          "required": true,
+          "maxLength": 20
+        }
+      ]
+    },
+    {
+      "op": "wittyphotos:favorite",
+      "label": "Favourite a photo",
+      "description": "Keeps the picture (item) under the person's heart, or lets it go.",
+      "params": [
+        {
+          "name": "on",
+          "type": "bool",
+          "label": "Favourite",
+          "required": true
+        }
+      ]
     }
   ],
   "navigation": [

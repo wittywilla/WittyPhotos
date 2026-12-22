@@ -2,10 +2,10 @@
 // Copyright (C) 2026 WittyWilla and contributors
 
 //! WittyPhotos' own database: a SQLite file in the module's own folder, with migrations it owns.
-//! It holds albums, and refers to the server's library, item and user ids as they are. A file made
-//! by an earlier version opens as it is.
+//! It holds albums and favourites, and refers to the host's library, item and user ids as they are:
+//! text, because a host without a server names a picture by its folder and file.
 
-use rusqlite::{Connection, OptionalExtension, params, params_from_iter};
+use rusqlite::{Connection, OptionalExtension, params, params_from_iter, types::Value};
 use std::collections::HashSet;
 use std::path::Path;
 use std::sync::Mutex;
@@ -75,6 +75,43 @@ const MIGRATIONS: &[&str] = &[
 	   added_at INTEGER NOT NULL,
 	   PRIMARY KEY(user_id, item_id));
 	 CREATE INDEX IF NOT EXISTS favorites_lib ON favorites(library_id, user_id);",
+    // Libraries and pictures are named by text. The new tables are filled before the old ones go, and
+    // the pictures' links follow their album's table when it takes its name.
+    "CREATE TABLE new_albums (
+	   id INTEGER PRIMARY KEY,
+	   library_id TEXT NOT NULL,
+	   owner_id TEXT NOT NULL,
+	   name TEXT NOT NULL,
+	   description TEXT NOT NULL DEFAULT '',
+	   shared INTEGER NOT NULL DEFAULT 0,
+	   cover_item TEXT NOT NULL DEFAULT '',
+	   created_at INTEGER NOT NULL,
+	   updated_at INTEGER NOT NULL);
+	 INSERT INTO new_albums SELECT id, CAST(library_id AS TEXT), owner_id, name, description, shared,
+	   IFNULL(CAST(cover_item AS TEXT), ''), created_at, updated_at FROM albums;
+	 CREATE TABLE new_album_items (
+	   album_id INTEGER NOT NULL REFERENCES new_albums(id) ON DELETE CASCADE,
+	   item_id TEXT NOT NULL,
+	   added_at INTEGER NOT NULL,
+	   PRIMARY KEY(album_id, item_id));
+	 INSERT INTO new_album_items SELECT album_id, CAST(item_id AS TEXT), added_at FROM album_items ORDER BY rowid;
+	 CREATE TABLE new_favorites (
+	   user_id TEXT NOT NULL,
+	   item_id TEXT NOT NULL,
+	   library_id TEXT NOT NULL,
+	   added_at INTEGER NOT NULL,
+	   PRIMARY KEY(user_id, item_id));
+	 INSERT INTO new_favorites SELECT user_id, CAST(item_id AS TEXT), CAST(library_id AS TEXT), added_at FROM favorites;
+	 DROP TABLE album_items;
+	 DROP TABLE albums;
+	 DROP TABLE favorites;
+	 ALTER TABLE new_albums RENAME TO albums;
+	 ALTER TABLE new_album_items RENAME TO album_items;
+	 ALTER TABLE new_favorites RENAME TO favorites;
+	 CREATE INDEX albums_lib ON albums(library_id, name);
+	 CREATE INDEX albums_owner ON albums(owner_id);
+	 CREATE INDEX album_items_item ON album_items(item_id);
+	 CREATE INDEX favorites_lib ON favorites(library_id, user_id);",
 ];
 
 /// One album's row.
@@ -83,7 +120,7 @@ pub struct Album {
     /// Its number.
     pub id: i64,
     /// The photo library it is in.
-    pub library_id: i64,
+    pub library_id: String,
     /// The account that made it.
     pub owner_id: String,
     /// Its name.
@@ -92,15 +129,15 @@ pub struct Album {
     pub description: String,
     /// Every account that can open the library sees it.
     pub shared: bool,
-    /// The picture chosen as its cover, 0 for none.
-    pub cover: i64,
+    /// The picture chosen as its cover, empty for none.
+    pub cover: String,
     /// When it was made, in Unix seconds.
     pub created_at: i64,
     /// When it last changed, in Unix seconds.
     pub updated_at: i64,
 }
 
-const ALBUM_COLS: &str = "id, library_id, owner_id, name, description, shared, IFNULL(cover_item, 0), created_at, updated_at";
+const ALBUM_COLS: &str = "id, library_id, owner_id, name, description, shared, cover_item, created_at, updated_at";
 
 fn album(r: &rusqlite::Row) -> rusqlite::Result<Album> {
     Ok(Album {
@@ -168,7 +205,7 @@ impl Db {
     }
 
     /// The albums of a library an account sees: its own, and the shared ones, by name.
-    pub fn albums(&self, library: i64, user: &str) -> Result<Vec<Album>, Error> {
+    pub fn albums(&self, library: &str, user: &str) -> Result<Vec<Album>, Error> {
         let c = self.c();
         let mut q = c.prepare(&format!(
             "SELECT {ALBUM_COLS} FROM albums WHERE library_id = ? AND (owner_id = ? OR shared = 1) ORDER BY name COLLATE NOCASE LIMIT 2000"
@@ -194,7 +231,7 @@ impl Db {
     }
 
     /// Makes an album.
-    pub fn create(&self, library: i64, owner: &str, name: &str, description: &str, shared: bool) -> Result<Album, Error> {
+    pub fn create(&self, library: &str, owner: &str, name: &str, description: &str, shared: bool) -> Result<Album, Error> {
         let now = (self.now)();
         let id = {
             let c = self.c();
@@ -207,13 +244,13 @@ impl Db {
         self.album(id, owner, true)
     }
 
-    /// Changes an album's name, description and sharing, and its cover when `cover` is given (0
-    /// goes back to the newest picture).
-    pub fn update(&self, id: i64, name: &str, description: &str, shared: bool, cover: Option<i64>) -> Result<(), Error> {
+    /// Changes an album's name, description and sharing, and its cover when `cover` is given (an
+    /// empty one goes back to the newest picture).
+    pub fn update(&self, id: i64, name: &str, description: &str, shared: bool, cover: Option<&str>) -> Result<(), Error> {
         let mut c = self.c();
         let tx = c.transaction()?;
         if let Some(cover) = cover {
-            tx.execute("UPDATE albums SET cover_item = ? WHERE id = ?", params![Some(cover).filter(|&c| c != 0), id])?;
+            tx.execute("UPDATE albums SET cover_item = ? WHERE id = ?", params![cover, id])?;
         }
         tx.execute(
             "UPDATE albums SET name = ?, description = ?, shared = ?, updated_at = ? WHERE id = ?",
@@ -229,7 +266,7 @@ impl Db {
     }
 
     /// Puts items in an album, and says how many weren't there yet.
-    pub fn add(&self, album: i64, ids: &[i64]) -> Result<usize, Error> {
+    pub fn add(&self, album: i64, ids: &[String]) -> Result<usize, Error> {
         let now = (self.now)();
         let mut c = self.c();
         let tx = c.transaction()?;
@@ -243,7 +280,7 @@ impl Db {
     }
 
     /// Takes items out of an album.
-    pub fn remove(&self, album: i64, ids: &[i64]) -> Result<(), Error> {
+    pub fn remove(&self, album: i64, ids: &[String]) -> Result<(), Error> {
         let mut c = self.c();
         let tx = c.transaction()?;
         for id in ids {
@@ -253,33 +290,40 @@ impl Db {
     }
 
     /// An album's items, newest added first.
-    pub fn items(&self, album: i64) -> Result<Vec<i64>, Error> {
+    pub fn items(&self, album: i64) -> Result<Vec<String>, Error> {
         let c = self.c();
         let mut q = c.prepare("SELECT item_id FROM album_items WHERE album_id = ? ORDER BY added_at DESC, rowid DESC")?;
         Ok(q.query_map([album], |r| r.get(0))?.collect::<Result<_, _>>()?)
     }
 
     /// The albums, of those given, that hold an item.
-    pub fn holding(&self, albums: &[i64], item: i64) -> Result<HashSet<i64>, Error> {
+    pub fn holding(&self, albums: &[i64], item: &str) -> Result<HashSet<i64>, Error> {
         if albums.is_empty() {
             return Ok(HashSet::new());
         }
         let marks = vec!["?"; albums.len()].join(",");
         let c = self.c();
-        let mut q = c.prepare(&format!("SELECT album_id FROM album_items WHERE item_id = ? AND album_id IN ({marks})"))?;
-        let args = std::iter::once(item).chain(albums.iter().copied());
+        let mut q = c.prepare(&format!("SELECT album_id FROM album_items WHERE item_id = ?1 AND album_id IN ({marks})"))?;
+        let args = std::iter::once(Value::from(item.to_owned())).chain(albums.iter().map(|&a| Value::from(a)));
         Ok(q.query_map(params_from_iter(args), |r| r.get(0))?.collect::<Result<_, _>>()?)
     }
 
     /// The pictures an account keeps as favourites in a library.
-    pub fn favorites(&self, user: &str, library: i64) -> Result<HashSet<i64>, Error> {
+    pub fn favorites(&self, user: &str, library: &str) -> Result<HashSet<String>, Error> {
         let c = self.c();
         let mut q = c.prepare("SELECT item_id FROM favorites WHERE user_id = ? AND library_id = ?")?;
         Ok(q.query_map(params![user, library], |r| r.get(0))?.collect::<Result<_, _>>()?)
     }
 
+    /// The same, the newest kept first.
+    pub fn favorites_in_order(&self, user: &str, library: &str) -> Result<Vec<String>, Error> {
+        let c = self.c();
+        let mut q = c.prepare("SELECT item_id FROM favorites WHERE user_id = ? AND library_id = ? ORDER BY added_at DESC, rowid DESC")?;
+        Ok(q.query_map(params![user, library], |r| r.get(0))?.collect::<Result<_, _>>()?)
+    }
+
     /// Keeps a picture as a favourite of an account, or lets it go.
-    pub fn set_favorite(&self, user: &str, item: i64, library: i64, on: bool) -> Result<(), Error> {
+    pub fn set_favorite(&self, user: &str, item: &str, library: &str, on: bool) -> Result<(), Error> {
         if on {
             let now = (self.now)();
             self.c().execute(
@@ -300,7 +344,7 @@ impl Db {
     }
 
     /// Removes the albums and favourites of a library that went.
-    pub fn forget_library(&self, library: i64) -> Result<(), Error> {
+    pub fn forget_library(&self, library: &str) -> Result<(), Error> {
         self.c().execute("DELETE FROM albums WHERE library_id = ?", [library])?;
         self.c().execute("DELETE FROM favorites WHERE library_id = ?", [library])?;
         Ok(())
@@ -326,27 +370,57 @@ fn make_folder(dir: &Path) -> std::io::Result<()> {
 mod tests {
     use super::*;
 
+    fn ids(list: &[&str]) -> Vec<String> {
+        list.iter().map(|&i| i.to_owned()).collect()
+    }
+
+    /// Albums and favourites kept when pictures were numbers are all there, in their order, by name.
+    #[test]
+    fn ids_become_text_and_nothing_is_lost() {
+        let dir = tempfile::tempdir().unwrap();
+        let c = Connection::open(dir.path().join(FILE)).unwrap();
+        c.execute_batch(MIGRATIONS[0]).unwrap();
+        c.execute_batch(MIGRATIONS[1]).unwrap();
+        c.execute_batch(
+            "CREATE TABLE schema (version INTEGER NOT NULL);
+             INSERT INTO schema VALUES (2);
+             INSERT INTO albums VALUES (4, 1, '2', 'Trip', 'd', 1, 7, 10, 11), (5, 1, '2', 'Empty', '', 0, NULL, 10, 11);
+             INSERT INTO album_items VALUES (4, 9, 10), (4, 7, 10);
+             INSERT INTO favorites VALUES ('2', 7, 1, 10);",
+        )
+        .unwrap();
+        drop(c);
+        let d = Db::open(dir.path()).unwrap();
+        let a = d.album(4, "2", false).unwrap();
+        assert!(a.library_id == "1" && a.cover == "7" && a.shared, "{a:?}");
+        assert_eq!(d.album(5, "2", false).unwrap().cover, "");
+        assert_eq!(d.items(4).unwrap(), ["7", "9"], "newest added first");
+        assert!(d.favorites("2", "1").unwrap().contains("7"));
+        d.delete(4).unwrap();
+        assert_eq!(d.count("SELECT COUNT(*) FROM album_items"), 0, "the links still go with their album");
+    }
+
     #[test]
     fn store() {
         let dir = tempfile::tempdir().unwrap();
         let d = Db::open(dir.path()).unwrap();
-        let a = d.create(1, "2", "Mine", "", false).unwrap();
-        assert!(a.owner_id == "2" && a.library_id == 1, "{a:?}");
+        let a = d.create("1", "2", "Mine", "", false).unwrap();
+        assert!(a.owner_id == "2" && a.library_id == "1", "{a:?}");
         assert!(matches!(d.album(a.id, "3", false), Err(Error::NotFound)), "someone else saw a private album");
         assert!(d.album(a.id, "3", true).is_ok(), "an admin didn't");
-        assert_eq!(d.add(a.id, &[5, 6, 5]).unwrap(), 2);
-        assert_eq!(d.items(a.id).unwrap(), [6, 5]);
-        let h = d.holding(&[a.id, 99], 6).unwrap();
+        assert_eq!(d.add(a.id, &ids(&["5", "6-a", "5"])).unwrap(), 2);
+        assert_eq!(d.items(a.id).unwrap(), ["6-a", "5"]);
+        let h = d.holding(&[a.id, 99], "6-a").unwrap();
         assert!(h.contains(&a.id) && !h.contains(&99), "{h:?}");
-        d.update(a.id, "Renamed", "d", true, Some(5)).unwrap();
+        d.update(a.id, "Renamed", "d", true, Some("5")).unwrap();
         let got = d.album(a.id, "3", false).unwrap();
-        assert!(got.name == "Renamed" && got.cover == 5 && got.shared, "{got:?}");
-        d.remove(a.id, &[6]).unwrap();
+        assert!(got.name == "Renamed" && got.cover == "5" && got.shared, "{got:?}");
+        d.remove(a.id, &ids(&["6-a"])).unwrap();
         assert_eq!(d.count_owned("2").unwrap(), 1);
         drop(d);
         // Opened again, it's all there, and the schema isn't run twice.
         let d = Db::open(dir.path()).unwrap();
-        assert_eq!(d.items(a.id).unwrap(), [5]);
+        assert_eq!(d.items(a.id).unwrap(), ["5"]);
         assert_eq!(d.count("SELECT COUNT(*) FROM schema"), 1);
         d.delete(a.id).unwrap();
         assert_eq!(d.count("SELECT COUNT(*) FROM album_items"), 0, "an album's items stayed after it went");

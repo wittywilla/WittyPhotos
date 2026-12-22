@@ -37,29 +37,28 @@ mod store;
 mod tests;
 
 use host::CxHost;
+use pages::Pages;
 use routes::App;
 use scan::CxFiles;
 use std::sync::Arc;
 use witty::{
-    Cx, Module, Problem, events,
-    module::{BackupPrepared, Describe, Described, Event, Identified, Identify, SourceAnswer, SourceRequest, Uninstall},
+    Answer, Cx, Module, Problem, events,
+    module::{BackupPrepared, CommandRequest, Describe, Described, Event, Identified, Identify, SourceAnswer, SourceRequest, Uninstall},
 };
 
 /// An account was deleted, or a library removed: what the module kept of it goes too.
 async fn forget(app: Arc<App>, event: Event) -> Result<(), Problem> {
     if event.r#type == events::LIBRARY_REMOVED
-        && let Some(library) = event.data.get("library").and_then(|v| v.as_str()).and_then(|v| v.parse::<i64>().ok())
+        && let Some(library) = event.data.get("library").and_then(|v| v.as_str())
     {
-        app.scans.finished(library);
         app.recent.forget_library(library);
     }
     Ok(app.state.heard(&event.r#type, &event.data)?)
 }
 
-/// A scan finished: the page's "Scanning..." ends, and what was read of the library is read again.
+/// A scan finished: what was read of the library is read again.
 async fn scan_finished(app: Arc<App>, event: Event) -> Result<(), Problem> {
-    if let Some(library) = event.data.get("library").and_then(|v| v.as_str()).and_then(|v| v.parse::<i64>().ok()) {
-        app.scans.finished(library);
+    if let Some(library) = event.data.get("library").and_then(|v| v.as_str()) {
         app.recent.forget_library(library);
     }
     Ok(())
@@ -72,6 +71,14 @@ async fn source(app: Arc<App>, cx: Cx, name: &'static str, req: SourceRequest) -
     Ok(sources::answer(&db, &CxHost(&cx), who.as_ref(), name, &req).await?)
 }
 
+/// Runs a page's command for the person who pressed it.
+async fn command(app: Arc<App>, cx: Cx, name: &'static str, req: CommandRequest) -> Result<Answer, Problem> {
+    let who = routes::who(&cx)?;
+    let db = app.state.db()?;
+    let pages = Pages { db: &db, host: &CxHost(&cx), who: &who, recent: &app.recent };
+    Ok(sources::run(&pages, name, &req).await?)
+}
+
 /// The module is being removed.
 async fn uninstall(app: Arc<App>, u: Uninstall) -> Result<(), Problem> {
     app.state.uninstall(u.remove_data).map_err(|e| Problem::new(500, "PHOTOS500", "WittyPhotos couldn't remove its data", e.to_string()))
@@ -82,16 +89,23 @@ async fn uninstall(app: Arc<App>, u: Uninstall) -> Result<(), Problem> {
 async fn main() -> std::process::ExitCode {
     let app = Arc::new(App::new(state::State::new(witty::data())));
     // Each handler holds the app, and hands a copy to every call.
-    let [a, b, c, d, e, f, g, h, i] = std::array::from_fn::<Arc<App>, 9, _>(|_| app.clone());
-    Module::new()
+    let [c, d, e, f, g, h, i] = std::array::from_fn::<Arc<App>, 7, _>(|_| app.clone());
+    let mut module = Module::new();
+    for name in sources::SOURCES {
+        let app = app.clone();
+        module = module.source(name, move |cx, r| source(app.clone(), cx, name, r));
+    }
+    for name in sources::COMMANDS {
+        let app = app.clone();
+        module = module.command(name, move |cx, r| command(app.clone(), cx, name, r));
+    }
+    module
         .routes(routes::router(app.clone()))
         .identify(|_, r: Identify| async move { Ok::<Identified, Problem>(scan::identify(&r)) })
         .describe(|cx, r: Describe| async move {
             let files = CxFiles { cx: &cx, as_module: true };
             Ok::<Described, Problem>(scan::describe(&files, &r).await?)
         })
-        .source(sources::SOURCE_ALBUMS, move |cx, r| source(a.clone(), cx, sources::SOURCE_ALBUMS, r))
-        .source(sources::SOURCE_ALBUM, move |cx, r| source(b.clone(), cx, sources::SOURCE_ALBUM, r))
         .event(events::USER_DELETED, move |_, ev| forget(c.clone(), ev))
         .event(events::LIBRARY_REMOVED, move |_, ev| forget(i.clone(), ev))
         .event(events::LIBRARY_SCAN_FINISHED, move |_, ev| scan_finished(d.clone(), ev))

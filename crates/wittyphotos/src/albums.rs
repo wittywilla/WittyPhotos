@@ -22,7 +22,10 @@ pub const MAX_ALBUM_BATCH: usize = 2000;
 pub const MAX_ALBUM_BODY: usize = 16 << 10;
 
 /// The most a call that adds or removes pictures may carry, in bytes.
-pub const MAX_ITEMS_BODY: usize = 64 << 10;
+pub const MAX_ITEMS_BODY: usize = 256 << 10;
+
+/// The longest id of a library or a picture.
+const MAX_ID: usize = 200;
 
 /// A null stands for what isn't said, as it does for the apps that send one.
 fn lenient<'de, D: Deserializer<'de>, T: Deserialize<'de> + Default>(d: D) -> Result<T, D::Error> {
@@ -34,7 +37,7 @@ fn lenient<'de, D: Deserializer<'de>, T: Deserialize<'de> + Default>(d: D) -> Re
 #[serde(rename_all = "camelCase")]
 pub struct AlbumBody {
     #[serde(default, deserialize_with = "lenient")]
-    library_id: i64,
+    library_id: String,
     #[serde(default, deserialize_with = "lenient")]
     name: String,
     #[serde(default, deserialize_with = "lenient")]
@@ -42,7 +45,7 @@ pub struct AlbumBody {
     #[serde(default, deserialize_with = "lenient")]
     shared: bool,
     #[serde(default)]
-    cover_id: Option<i64>,
+    cover_id: Option<String>,
 }
 
 impl AlbumBody {
@@ -71,6 +74,11 @@ pub fn path_id(s: &str) -> Option<i64> {
     s.parse::<i64>().ok().filter(|&n| n > 0)
 }
 
+/// A library's or a picture's id, as the host gives it.
+pub fn host_id(s: &str) -> Option<&str> {
+    (!s.is_empty() && s.len() <= MAX_ID && !s.contains(',')).then_some(s)
+}
+
 /// What the album routes work with.
 pub struct Albums<'a, H: Hosting> {
     /// The database.
@@ -87,12 +95,12 @@ impl<H: Hosting> Albums<'_, H> {
     /// Says whether a library is a photo library the person may open: one of the server's photo
     /// libraries, and, for a profile with limits (which may hold it to some libraries), one the
     /// server shows it something of.
-    pub async fn photo_library(&self, id: i64) -> bool {
-        if id <= 0 {
+    pub async fn photo_library(&self, id: &str) -> bool {
+        if host_id(id).is_none() {
             return false;
         }
         let Ok(libs) = self.host.photo_libraries().await else { return false };
-        if !libs.contains(&id) {
+        if !libs.iter().any(|l| l == id) {
             return false;
         }
         if self.who.limited && !self.who.admin {
@@ -101,10 +109,10 @@ impl<H: Hosting> Albums<'_, H> {
         true
     }
 
-    /// The pictures of `ids` the person may see (in one library, when `library` isn't 0).
-    pub async fn visible(&self, library: i64, ids: &[i64]) -> Result<HashMap<i64, ItemInfo>, Fail> {
+    /// The pictures of `ids` the person may see (in one library, when `library` isn't empty).
+    pub async fn visible(&self, library: &str, ids: &[String]) -> Result<HashMap<String, ItemInfo>, Fail> {
         let mut found = self.host.items(ids).await?;
-        if library != 0 {
+        if !library.is_empty() {
             found.retain(|_, it| it.library == library);
         }
         Ok(found)
@@ -112,25 +120,25 @@ impl<H: Hosting> Albums<'_, H> {
 
     /// Albums as the person sees them: counts and covers over the pictures they may see.
     pub async fn views(&self, list: &[store::Album]) -> Result<Vec<Album>, Fail> {
-        let mut members: HashMap<i64, Vec<i64>> = HashMap::new();
+        let mut members: HashMap<i64, Vec<String>> = HashMap::new();
         let (mut all, mut seen) = (vec![], HashSet::new());
         for al in list {
             let ids = self.db.items(al.id)?;
-            for &id in ids.iter().chain((al.cover != 0).then_some(&al.cover)) {
-                if seen.insert(id) {
-                    all.push(id);
+            for id in ids.iter().chain((!al.cover.is_empty()).then_some(&al.cover)) {
+                if seen.insert(id.clone()) {
+                    all.push(id.clone());
                 }
             }
             members.insert(al.id, ids);
         }
-        let vis = self.visible(0, &all).await?;
+        let vis = self.visible("", &all).await?;
         let names = self.host.users().await;
         Ok(list
             .iter()
             .map(|al| {
                 let mut v = Album {
                     id: al.id,
-                    library_id: al.library_id,
+                    library_id: al.library_id.clone(),
                     owner_id: al.owner_id.clone(),
                     owner: names.get(&al.owner_id).cloned().unwrap_or_default(),
                     name: al.name.clone(),
@@ -141,14 +149,14 @@ impl<H: Hosting> Albums<'_, H> {
                     ..Album::default()
                 };
                 // Newest added first.
-                for id in members[&al.id].iter().filter(|id| vis.contains_key(id)) {
+                for id in members[&al.id].iter().filter(|id| vis.contains_key(*id)) {
                     if v.count == 0 {
-                        v.cover_id = *id;
+                        v.cover_id = id.clone();
                     }
                     v.count += 1;
                 }
-                if al.cover != 0 && vis.contains_key(&al.cover) {
-                    v.cover_id = al.cover;
+                if !al.cover.is_empty() && vis.contains_key(&al.cover) {
+                    v.cover_id = al.cover.clone();
                 }
                 v.cover_poster = vis.get(&v.cover_id).and_then(|i| i.poster.clone());
                 v
@@ -158,13 +166,13 @@ impl<H: Hosting> Albums<'_, H> {
 
     /// GET /albums?library=[&item=]
     pub async fn list(&self, library: Option<&str>, item: Option<&str>) -> Result<Vec<Album>, Fail> {
-        let lib = library.and_then(|s| s.parse::<i64>().ok()).unwrap_or(0);
+        let lib = library.unwrap_or_default();
         if !self.photo_library(lib).await {
             return Err(Fail::not_found());
         }
         let mut list = self.db.albums(lib, &self.who.id)?;
         if let Some(v) = item.filter(|v| !v.is_empty()) {
-            let item = v.parse::<i64>().map_err(|_| Fail::bad("item is a picture's number"))?;
+            let item = host_id(v).ok_or_else(|| Fail::bad("item is a picture's id"))?;
             let ids: Vec<i64> = list.iter().map(|a| a.id).collect();
             let holding = self.db.holding(&ids, item)?;
             list.retain(|a| holding.contains(&a.id));
@@ -187,10 +195,10 @@ impl<H: Hosting> Albums<'_, H> {
         }
         let mut b: AlbumBody = read_json(body).ok_or_else(|| Fail::bad("the request isn't readable"))?;
         b.clean()?;
-        if !self.photo_library(b.library_id).await {
+        if !self.photo_library(&b.library_id).await {
             return Err(Fail::not_found());
         }
-        let al = self.db.create(b.library_id, &p.id, &b.name, &b.description, b.shared)?;
+        let al = self.db.create(&b.library_id, &p.id, &b.name, &b.description, b.shared)?;
         Ok(self.views(&[al]).await?.remove(0))
     }
 
@@ -211,16 +219,16 @@ impl<H: Hosting> Albums<'_, H> {
         let al = self.own_album(id)?;
         let mut b: AlbumBody = read_json(body).ok_or_else(|| Fail::bad("the request isn't readable"))?;
         b.clean()?;
-        if let Some(cover) = b.cover_id.filter(|&c| c != 0) {
-            let fits = match self.host.items(&[cover]).await {
-                Ok(found) => found.get(&cover).is_some_and(|it| it.library == al.library_id),
+        if let Some(cover) = b.cover_id.as_ref().filter(|c| !c.is_empty()) {
+            let fits = match self.host.items(std::slice::from_ref(cover)).await {
+                Ok(found) => found.get(cover).is_some_and(|it| it.library == al.library_id),
                 Err(_) => false,
             };
             if !fits {
                 return Err(Fail::bad("that picture can't be the cover"));
             }
         }
-        Ok(self.db.update(al.id, &b.name, &b.description, b.shared, b.cover_id)?)
+        Ok(self.db.update(al.id, &b.name, &b.description, b.shared, b.cover_id.as_deref())?)
     }
 
     /// DELETE /albums/{id}: the pictures stay.
@@ -230,14 +238,14 @@ impl<H: Hosting> Albums<'_, H> {
     }
 
     /// Reads `{ids}`: one to 2000 pictures.
-    fn read_ids(body: &[u8]) -> Result<Vec<i64>, Fail> {
+    fn read_ids(body: &[u8]) -> Result<Vec<String>, Fail> {
         #[derive(Deserialize)]
         struct Ids {
             #[serde(default, deserialize_with = "lenient")]
-            ids: Vec<i64>,
+            ids: Vec<String>,
         }
         match read_json::<Ids>(body) {
-            Some(b) if !b.ids.is_empty() && b.ids.len() <= MAX_ALBUM_BATCH => Ok(b.ids),
+            Some(b) if !b.ids.is_empty() && b.ids.len() <= MAX_ALBUM_BATCH && b.ids.iter().all(|i| host_id(i).is_some()) => Ok(b.ids),
             _ => Err(Fail::bad("ids must list 1 to 2000 pictures")),
         }
     }
@@ -246,8 +254,8 @@ impl<H: Hosting> Albums<'_, H> {
     pub async fn add(&self, id: &str, body: &[u8]) -> Result<usize, Fail> {
         let al = self.own_album(id)?;
         let ids = Self::read_ids(body)?;
-        let vis = self.visible(al.library_id, &ids).await?;
-        let allowed: Vec<i64> = ids.into_iter().filter(|id| vis.contains_key(id)).collect();
+        let vis = self.visible(&al.library_id, &ids).await?;
+        let allowed: Vec<String> = ids.into_iter().filter(|id| vis.contains_key(id)).collect();
         Ok(self.db.add(al.id, &allowed)?)
     }
 
@@ -259,23 +267,23 @@ impl<H: Hosting> Albums<'_, H> {
     }
 
     /// The pictures of an album the person may see, newest added first.
-    pub async fn album_items(&self, al: &store::Album) -> Result<Vec<i64>, Fail> {
+    pub async fn album_items(&self, al: &store::Album) -> Result<Vec<String>, Fail> {
         let ids = self.db.items(al.id)?;
-        let vis = self.visible(al.library_id, &ids).await?;
+        let vis = self.visible(&al.library_id, &ids).await?;
         Ok(ids.into_iter().filter(|id| vis.contains_key(id)).collect())
     }
 
     /// An album the person may open, in a photo library they may open.
     pub async fn openable(&self, id: i64) -> Result<store::Album, Fail> {
         let al = self.db.album(id, &self.who.id, self.who.admin).map_err(|_| Fail::not_found())?;
-        if !self.photo_library(al.library_id).await {
+        if !self.photo_library(&al.library_id).await {
             return Err(Fail::not_found());
         }
         Ok(al)
     }
 
     /// GET /albums/{id}/items: `{ids}`, for the server's photo lists.
-    pub async fn items(&self, id: &str) -> Result<Vec<i64>, Fail> {
+    pub async fn items(&self, id: &str) -> Result<Vec<String>, Fail> {
         let id = path_id(id).ok_or_else(Fail::not_found)?;
         let al = self.openable(id).await?;
         self.album_items(&al).await

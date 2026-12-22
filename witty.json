@@ -7,7 +7,7 @@
   "license": "AGPL-3.0-or-later",
   "repo": "wittywilla/WittyPhotos",
   "status": "incomplete",
-  "statusNote": "Uploading from the page, the server's share dialog and a scan's done/found counts aren't there: the Host API can't add a file to a library, share an item or say how far a scan has got. A live photo's clip shows only when the server's own scan pairs it.",
+  "statusNote": "Uploading from the page and the server's own share sheet aren't there: a module's page can't add a file to a library or open the share sheet, so sharing opens the picture in the app. A live photo's clip shows only when the server's own scan pairs it.",
   "api": "7",
   "server": ">=0.10.0-alpha <0.11.0",
   "summary": "Photo libraries: what a photo says about itself (RAW files too), albums, and the map.",
@@ -18,11 +18,11 @@
   "permissions": [
     {
       "capability": "data",
-      "why": "Keeps the albums in a database of its own."
+      "why": "Keeps the albums and favourites in a database of its own."
     },
     {
       "capability": "library.read",
-      "why": "Lists the photo libraries and the pictures in them for each person, so the timeline, folders, albums and map show no one more than the library does."
+      "why": "Lists the photo libraries and the pictures in them for each person, so the timeline, folders, albums and map show no one more than the library does, and says how far a scan has got."
     },
     {
       "capability": "library.write",
@@ -121,15 +121,14 @@
       "root": "web/dist/map",
       "title": "Photo map",
       "fallback": false,
-      "images": [
-        "https://tile.openstreetmap.org",
-        "https://a.basemaps.cartocdn.com",
-        "https://b.basemaps.cartocdn.com",
-        "https://c.basemaps.cartocdn.com",
-        "https://tiles.stadiamaps.com",
-        "https://tile.thunderforest.com",
-        "https://server.arcgisonline.com"
+      "imageSettings": [
+        "mapServer"
       ]
     }
+  },
+  "ui": {
+    "documents": [
+      "screens.json"
+    ]
   }
 }
