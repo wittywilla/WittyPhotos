@@ -25,6 +25,21 @@ pub struct Who {
 }
 
 impl Who {
+    /// The profile is held back in some way. A kind that isn't a grown-up's counts, whatever limits it has.
+    pub fn restricted(&self) -> bool {
+        !self.admin && (self.limited || !(self.kind == "adult" || self.kind.is_empty()))
+    }
+
+    /// Whether the person may see where pictures were taken, by the administrator's setting. A value this
+    /// version doesn't know is the narrowest one.
+    pub fn sees_places(&self, setting: Option<&str>) -> bool {
+        match setting {
+            Some("everyone") => true,
+            None | Some("unrestricted") => !self.restricted(),
+            Some(_) => self.admin,
+        }
+    }
+
     /// Albums are for grown-up accounts. Kids and Guests can look at shared ones.
     pub fn can_post(&self) -> bool {
         self.admin || self.kind == "adult" || self.kind.is_empty()

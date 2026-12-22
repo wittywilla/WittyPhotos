@@ -20,6 +20,7 @@ pub mod names;
 mod preview;
 #[cfg(feature = "store")]
 pub mod store;
+pub mod strip;
 mod tiff;
 #[cfg(feature = "library")]
 pub mod timeline;

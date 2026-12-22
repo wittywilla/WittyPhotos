@@ -188,7 +188,9 @@ pub async fn preview(files: &impl Files, item: &str, index: i64) -> Result<Previ
     let f = find_file(files, item, index).await?;
     let (off, len) = {
         let head = files.read(item, f.index, 0, f.size.min(RAW_HEAD_LIMIT as u64)).await?;
-        plan_preview(&head, f.size).map_err(|_| no_preview())?
+        let size = f.size;
+        // Looking through a file takes a moment: it isn't done where calls are answered.
+        tokio::task::spawn_blocking(move || plan_preview(&head, size)).await.map_err(Fail::failed)?.map_err(|_| no_preview())?
     };
     debug_assert!(len <= MAX_PREVIEW);
     if !is_jpeg(&files.read(item, f.index, off, 2).await?) {
@@ -219,4 +221,21 @@ pub async fn original(files: &impl Files, item: &str) -> Result<Original, Fail> 
     }
     let body = if f.size == 0 { Body::empty() } else { files.stream(item, f.index, 0, f.size).await? };
     Ok(Original { len: f.size, body })
+}
+
+/// The bytes of a file without where it was taken, or a refusal.
+pub async fn cleaned(len: u64, body: Body) -> Result<Vec<u8>, Fail> {
+    let refused = || {
+        Fail::new(
+            403,
+            "location-hidden",
+            "This file says where it was taken, or may, and that can't be taken out of this kind of file. You can't be given it.",
+        )
+    };
+    if len > MOST_SAVED {
+        return Err(refused());
+    }
+    use http_body_util::BodyExt;
+    let bytes = body.collect().await.map_err(Fail::failed)?.to_bytes().to_vec();
+    tokio::task::spawn_blocking(move || witty_photo_meta::strip::without_location(bytes)).await.map_err(Fail::failed)?.ok_or_else(refused)
 }

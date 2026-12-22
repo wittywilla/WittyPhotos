@@ -173,11 +173,18 @@ impl<H: Hosting> Albums<'_, H> {
         let mut list = self.db.albums(lib, &self.who.id)?;
         if let Some(v) = item.filter(|v| !v.is_empty()) {
             let item = host_id(v).ok_or_else(|| Fail::bad("item is a picture's id"))?;
+            // Asking which albums hold a picture says it is there.
+            if !self.visible(lib, &[item.to_owned()]).await?.contains_key(item) {
+                return Ok(vec![]);
+            }
             let ids: Vec<i64> = list.iter().map(|a| a.id).collect();
             let holding = self.db.holding(&ids, item)?;
             list.retain(|a| holding.contains(&a.id));
         }
-        self.views(&list).await
+        let mut views = self.views(&list).await?;
+        // Someone else's album with nothing in it that the person may see would still tell its name and owner.
+        views.retain(|v| v.count > 0 || v.owner_id == self.who.id);
+        Ok(views)
     }
 
     /// POST /albums {libraryId, name, description, shared}

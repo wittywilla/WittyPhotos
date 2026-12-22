@@ -77,6 +77,14 @@ pub fn entry_of(item: &Item) -> Option<Entry> {
 /// How long what was read of a library stays good.
 pub const FRESH: Duration = Duration::from_secs(30);
 
+/// The same for a profile that is held back, whose limits may have just been set.
+pub const FRESH_RESTRICTED: Duration = Duration::from_secs(3);
+
+/// How long a person may be answered from what was read before.
+pub fn fresh_for(who: &crate::model::Who) -> Duration {
+    if who.restricted() { FRESH_RESTRICTED } else { FRESH }
+}
+
 /// How many libraries (for each person) are kept at once. With [`MOST_PICTURES`] of
 /// [`BYTES_PER_PICTURE`] and [`MOST_ID_BYTES`], two cost at most 20 MB and the names of their folders;
 /// on a server, whose ids are short, about 14 MB.
@@ -95,10 +103,10 @@ pub struct Recent {
 
 impl Recent {
     /// What was read of a library for a person, if it is still good.
-    pub fn get(&self, person: &str, library: &str) -> Option<Arc<Catalogue>> {
+    pub fn get(&self, person: &str, library: &str, fresh: Duration) -> Option<Arc<Catalogue>> {
         let mut kept = self.kept.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
         kept.retain(|k| k.2.elapsed() < FRESH);
-        kept.iter().find(|k| k.0 == person && k.1 == library).map(|k| k.3.clone())
+        kept.iter().find(|k| k.0 == person && k.1 == library && k.2.elapsed() < fresh).map(|k| k.3.clone())
     }
 
     /// Waits for a turn to read a library. Hold it while reading, and the least recent library

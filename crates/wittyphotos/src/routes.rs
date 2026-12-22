@@ -9,7 +9,7 @@ use crate::albums::{Albums, MAX_ALBUM_BODY, MAX_ALBUMS_PER_ACCOUNT, MAX_ITEMS_BO
 use crate::host::{CxHost, Hosting};
 use crate::map::online_map;
 use crate::model::{Fail, Who};
-use crate::pages::{Ask, Pages};
+use crate::pages::{Ask, Pages, sees_places};
 use crate::photos::Recent;
 use crate::scan::{self, CxFiles};
 use crate::state::State;
@@ -373,9 +373,13 @@ async fn import_kept(witty::web::State(app): AppState, cx: Cx, body: Bytes) -> R
 
 /// GET /photos/{id}/original: the picture's first file, as the library holds it, for the page to save.
 async fn get_original(cx: Cx, Path(id): Path<String>) -> Result<Response, Fail> {
-    who(&cx)?;
+    let who = who(&cx)?;
     let item = crate::albums::host_id(&id).ok_or_else(Fail::not_found)?;
-    let o = scan::original(&CxFiles { cx: &cx, as_module: false }, item).await?;
+    let mut o = scan::original(&CxFiles { cx: &cx, as_module: false }, item).await?;
+    if !sees_places(&CxHost(&cx), &who).await {
+        let bytes = scan::cleaned(o.len, o.body).await?;
+        o = scan::Original { len: bytes.len() as u64, body: bytes.into() };
+    }
     Ok(original_response(o))
 }
 
@@ -390,6 +394,14 @@ pub fn original_response(o: scan::Original) -> Response {
     (StatusCode::OK, h, o.body).into_response()
 }
 
+/// Takes out of what a photo's EXIF says everything that says where.
+pub fn without_place(fields: &mut serde_json::Map<String, Value>) {
+    fields.retain(|k, _| {
+        let k = k.to_lowercase();
+        !["latitude", "longitude", "altitude", "gps", "location", "place"].iter().any(|w| k.contains(w))
+    });
+}
+
 /// What names a file: the item, and which of its files (the first by default).
 fn file_of(q: &[(String, String)]) -> Result<(&str, i64), Fail> {
     let item = first(q, "item").filter(|i| !i.is_empty()).ok_or_else(|| Fail::new(400, "bad-call", "no item was given"))?;
@@ -402,20 +414,29 @@ fn file_of(q: &[(String, String)]) -> Result<(&str, i64), Fail> {
 
 /// GET /exif?item=[&file=]: what the photo's EXIF says.
 async fn read_exif(cx: Cx, Query(q): Params) -> Result<Response, Fail> {
-    who(&cx)?;
+    let who = who(&cx)?;
     let (item, index) = file_of(&q)?;
-    Ok(reply(200, &scan::exif(&CxFiles { cx: &cx, as_module: false }, item, index).await?))
+    let mut fields = scan::exif(&CxFiles { cx: &cx, as_module: false }, item, index).await?;
+    if !sees_places(&CxHost(&cx), &who).await {
+        without_place(&mut fields);
+    }
+    Ok(reply(200, &fields))
 }
 
 /// GET /preview?item=[&file=]: the JPEG a camera RAW file carries.
 async fn get_raw_preview(cx: Cx, Query(q): Params) -> Result<Response, Fail> {
-    who(&cx)?;
+    let who = who(&cx)?;
     let (item, index) = file_of(&q)?;
-    let p = scan::preview(&CxFiles { cx: &cx, as_module: false }, item, index).await?;
+    let mut p = scan::preview(&CxFiles { cx: &cx, as_module: false }, item, index).await?;
+    // A camera's preview carries the camera's own notes, its place among them.
+    if !sees_places(&CxHost(&cx), &who).await {
+        let bytes = scan::cleaned(p.len, p.body).await?;
+        p = scan::Preview { len: bytes.len() as u64, body: bytes.into() };
+    }
     let h = [
         (header::CONTENT_TYPE, "image/jpeg".to_owned()),
         (header::CONTENT_LENGTH, p.len.to_string()),
-        (header::CACHE_CONTROL, "private, max-age=86400".to_owned()),
+        (header::CACHE_CONTROL, "private, no-store".to_owned()),
         (header::X_CONTENT_TYPE_OPTIONS, "nosniff".to_owned()),
     ];
     Ok((StatusCode::OK, h, p.body).into_response())
