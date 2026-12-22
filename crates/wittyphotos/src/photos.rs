@@ -1,0 +1,131 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 WittyWilla and contributors
+
+//! The timeline of a library ([`witty_photo_meta::timeline`]), and how a picture of it is read from an item of the
+//! server's.
+
+use serde_json::Value;
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
+use witty::host::Item;
+pub use witty_photo_meta::clock::clock_seconds;
+#[cfg(test)]
+pub use witty_photo_meta::clock::year_month;
+use witty_photo_meta::names::{date_from_name, is_motion_name};
+pub use witty_photo_meta::timeline::*;
+
+/// Which of an item's fields the module wrote, with and without the module's name before it.
+fn field<'a>(item: &'a Item, name: &str) -> Option<&'a Value> {
+    item.fields.get(&format!("wittyphotos.{name}")).or_else(|| item.fields.get(name))
+}
+
+fn number(item: &Item, name: &str) -> Option<f64> {
+    field(item, name).and_then(Value::as_f64)
+}
+
+fn text(item: &Item, name: &str) -> String {
+    field(item, name).and_then(Value::as_str).unwrap_or_default().to_owned()
+}
+
+/// Reads what the server says of an item. None for one without an id the module can keep.
+pub fn entry_of(item: &Item) -> Option<Entry> {
+    let id = crate::albums::host_id(&item.id)?.to_owned();
+    let library = crate::albums::host_id(&item.library)?.to_owned();
+    let taken = clock_seconds(&text(item, "taken"))
+        .or_else(|| number(item, "takenUnix").map(|n| n as i64))
+        .or_else(|| {
+            let name = item.files.first()?.name.rsplit(['/', '\\']).next()?;
+            clock_seconds(&date_from_name(name)?)
+        })
+        .or_else(|| item.added.map(|t| t.as_second()))
+        .unwrap_or(0);
+    let file = item.files.first();
+    let name = file.map_or("", |f| f.name.as_str());
+    let (folder, file_name) = name.rsplit_once(['/', '\\']).unwrap_or(("", name));
+    let video = item.kind == "video" || file.and_then(|f| f.mime.as_deref()).is_some_and(|m| m.starts_with("video/"));
+    let (lat, lon) = match (number(item, "latitude"), number(item, "longitude")) {
+        (Some(a), Some(o)) if a.abs() <= 90.0 && o.abs() <= 180.0 => (Some(a), Some(o)),
+        _ => (None, None),
+    };
+    let live = !video && item.files.iter().skip(1).any(|f| is_motion_name(&f.name));
+    Some(Entry {
+        id,
+        library,
+        title: item.title.clone(),
+        video,
+        live,
+        taken,
+        width: number(item, "width").unwrap_or(0.0) as u32,
+        height: number(item, "height").unwrap_or(0.0) as u32,
+        raw: witty_photo_meta::is_raw(name),
+        folder: folder.to_owned(),
+        file_name: file_name.to_owned(),
+        size: file.map_or(0, |f| f.size),
+        make: text(item, "make"),
+        model: text(item, "model"),
+        lens: text(item, "lens"),
+        exposure: text(item, "exposure"),
+        f_number: number(item, "fNumber").unwrap_or(0.0),
+        iso: number(item, "iso").unwrap_or(0.0),
+        focal_mm: number(item, "focalMm").unwrap_or(0.0),
+        lat,
+        lon,
+        alt: number(item, "altitude").unwrap_or(0.0),
+    })
+}
+
+/// How long what was read of a library stays good.
+pub const FRESH: Duration = Duration::from_secs(30);
+
+/// How many libraries (for each person) are kept at once. With [`MOST_PICTURES`] of
+/// [`BYTES_PER_PICTURE`] and [`MOST_ID_BYTES`], two cost at most 20 MB and the names of their folders;
+/// on a server, whose ids are short, about 14 MB.
+const KEPT: usize = 2;
+
+/// One library read for one person: (person, library, when, what).
+type Kept = (String, String, Instant, Arc<Catalogue>);
+
+/// What was read of libraries lately, so a page that asks many questions reads each only once.
+#[derive(Default)]
+pub struct Recent {
+    kept: Mutex<Vec<Kept>>,
+    /// One library is read at a time, so reading never costs more than one more catalogue.
+    reading: tokio::sync::Mutex<()>,
+}
+
+impl Recent {
+    /// What was read of a library for a person, if it is still good.
+    pub fn get(&self, person: &str, library: &str) -> Option<Arc<Catalogue>> {
+        let mut kept = self.kept.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        kept.retain(|k| k.2.elapsed() < FRESH);
+        kept.iter().find(|k| k.0 == person && k.1 == library).map(|k| k.3.clone())
+    }
+
+    /// Waits for a turn to read a library. Hold it while reading, and the least recent library
+    /// kept is let go first when the cache is full, so the memory stays within its budget.
+    pub async fn turn(&self) -> tokio::sync::MutexGuard<'_, ()> {
+        let g = self.reading.lock().await;
+        let mut kept = self.kept.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        kept.retain(|k| k.2.elapsed() < FRESH);
+        while kept.len() >= KEPT {
+            kept.remove(0);
+        }
+        g
+    }
+
+    /// Keeps what was read.
+    pub fn put(&self, person: &str, library: &str, c: Arc<Catalogue>) {
+        let mut kept = self.kept.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        kept.retain(|k| !(k.0 == person && k.1 == library) && k.2.elapsed() < FRESH);
+        tracing::debug!(cat = "library", library, bytes = c.bytes(), "a library is kept");
+        kept.push((person.to_owned(), library.to_owned(), Instant::now(), c));
+        while kept.len() > KEPT {
+            kept.remove(0);
+        }
+    }
+
+    /// A scan finished: what was read of the library is out of date.
+    pub fn forget_library(&self, library: &str) {
+        self.kept.lock().unwrap_or_else(std::sync::PoisonError::into_inner).retain(|k| k.1 != library);
+    }
+}

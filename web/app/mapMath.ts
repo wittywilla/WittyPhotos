@@ -95,10 +95,9 @@ export const toScreen = (v: View, s: Size, x: number, y: number, k = 0) => {
   return { left: (x + k - v.x) * scale + s.w / 2, top: (y - v.y) * scale + s.h / 2 }
 }
 
-// An online map's square: {z}, {x} and {y}, and {s} for providers that share
-// the work between servers.
+// An online map's square: {z}, {x} and {y}, and {r} for providers with sharper ones.
 export const tileUrl = (template: string, z: number, x: number, y: number) =>
-  template.replace('{z}', String(z)).replace('{x}', String(x)).replace('{y}', String(y)).replace('{s}', 'abc'[(x + y) % 3]).replace('{r}', '')
+  template.replace('{z}', String(z)).replace('{x}', String(x)).replace('{y}', String(y)).replace('{r}', '')
 
 // "48.86° N, 2.35° E": what a place is called until places have names.
 export function placeName(lat: number, lon: number): string {

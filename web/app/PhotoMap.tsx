@@ -1,36 +1,37 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 WittyWilla and contributors
-// WittyPhotos' map (its web part, module API 5; moved from WittyMediaServer's web app).
+// WittyPhotos' map view: the pictures of a library that say where they were taken.
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { api, serverBase, type Library } from '@wms/app/api'
-import { photoThumb, takenMonth as monthYear, type Photo, type PhotoCluster } from '@wms/app/gallery'
-import { IconClose, IconDown, IconGlobe, IconHome, IconLeft, IconRight, IconUp } from '@wms/app/icons'
-import { isBackKey } from '@wms/app/ui/spatial'
+import * as api from './api'
+import { host } from './bridge'
+import { Pic } from './Pic'
+import { IconClose, IconDown, IconGlobe, IconHome, IconLeft, IconRight, IconUp } from './ui'
+import land from '../assets/world-land.txt'
 import {
   MAX_ZOOM, boxParam, clampView, fitView, groupZoom, mercX, mercY, placeName, scaleOf, tileUrl, toScreen, viewBox, worldCopies, zoomAt,
   type Box, type Size, type View,
 } from './mapMath'
-import { PHOTOS } from './paths'
 
 // The photo map. By default it needs nothing from the internet: a small outline
 // of the world's land ships with the app, and the groups of pictures come from
 // this server, grouped there for the part in view. An administrator can add an
-// online map (Settings, Sharing & photos); only then does this page ask anyone
+// online map (this module's settings); only then does this page ask anyone
 // else for anything, says so under the map, and each device can still choose
 // the outline.
 //
 // Moving the map moves one layer with a CSS transform; the pins are drawn
 // again only when the movement settles, so a slow TV keeps up with a finger.
 
-type Answer = { clusters: PhotoCluster[]; truncated: boolean; bounds?: (Box & { count: number }) | null }
+type Answer = api.Places
+type PhotoCluster = api.Group
+type Photo = api.Photo
 // The online map under the pins: WittyPhotos' own setting, "" for both while it's off.
-type OnlineMap = { tiles: string; attribution: string }
+type OnlineMap = api.OnlineMap
 type Area = { title: string; photos: Photo[]; next: string; bbox: string; group: PhotoCluster }
 
-const OUTLINE_KEY = 'wms.photoMap.outline' // this device chose the outline over the online map
-const readOutline = () => { try { return localStorage.getItem(OUTLINE_KEY) === '1' } catch { return false } }
 const PIN = 52
 const compact = new Intl.NumberFormat(undefined, { notation: 'compact', maximumFractionDigits: 1 })
+const monthYear = (t: number) => new Date(t * 1000).toLocaleDateString(undefined, { month: 'short', year: 'numeric', timeZone: 'UTC' })
 function when(c: PhotoCluster) {
   if (!c.from) return ''
   const a = monthYear(c.from), b = monthYear(c.to)
@@ -41,21 +42,20 @@ const describe = (c: PhotoCluster) => [pictures(c.count), placeName(c.lat, c.lon
 const groupBox = (c: PhotoCluster): Box => ({ south: c.south, west: c.west, north: c.north, east: c.east })
 const hostOf = (t: string) => { try { return new URL(t.replace(/\{[a-z]\}/g, '0')).host } catch { return 'an online map' } }
 
-export default function PhotoMap({ lib, onOpen, onList }: { lib: Library; onOpen: (id: number) => void; onList: (l: Photo[]) => void }) {
+export default function PhotoMap({ lib, onOpen, onList }: { lib: api.Library; onOpen: (id: string) => void; onList: (l: Photo[]) => void }) {
   const box = useRef<HTMLDivElement | null>(null)
   const layer = useRef<HTMLDivElement | null>(null)
   const [size, setSize] = useState<Size>({ w: 0, h: 0 })
   const [view, setView] = useState<View | null>(null)
   const [first, setFirst] = useState<Answer | null>(null) // with the box around every placed picture
   const [answer, setAnswer] = useState<Answer | null>(null)
-  const [online, setOnline] = useState<OnlineMap>({ tiles: '', attribution: '' })
+  const [online, setOnline] = useState<OnlineMap>({ tiles: '', attribution: '', outline: false })
   const [failed, setFailed] = useState(false)
-  const [land, setLand] = useState('')
-  const [area, setArea] = useState<Area | null>(null)
+    const [area, setArea] = useState<Area | null>(null)
   const [moving, setMoving] = useState(false) // the arrows move the map (Enter turns it on, so a remote can still leave)
   const [focused, setFocused] = useState(false)
-  const [lit, setLit] = useState<number | null>(null) // the cover of the group the list points at
-  const [outline, setOutline] = useState(readOutline)
+  const [lit, setLit] = useState<string | null>(null) // the cover of the group the list points at
+  const [outline, setOutline] = useState(false)
   const [tilesBroken, setTilesBroken] = useState(false)
   const tileLoads = useRef({ ok: 0, bad: 0 })
   const cache = useRef(new Map<string, Answer>())
@@ -77,12 +77,10 @@ export default function PhotoMap({ lib, onOpen, onList }: { lib: Library; onOpen
     ro.observe(el)
     return () => ro.disconnect()
   }, [])
-  useEffect(() => { fetch(serverBase() + '/world-land.txt').then((r) => (r.ok ? r.text() : '')).then(setLand).catch(() => {}) }, [])
-
-  useEffect(() => { api.get<OnlineMap>(`${PHOTOS}/map`).then(setOnline).catch(() => {}) }, [])
+  useEffect(() => { api.onlineMap().then((m) => { setOnline(m); setOutline(m.outline) }).catch(() => {}) }, [])
   // First, where the pictures are, to start the map around them.
   useEffect(() => {
-    api.get<Answer>(`/photos/map?library=${lib.id}&fit=1`).then(setFirst).catch(() => setFailed(true))
+    api.places(lib.id, { fit: 1 }).then(setFirst).catch(() => setFailed(true))
   }, [lib.id])
   useEffect(() => {
     if (!first || !size.w || !size.h) return
@@ -100,12 +98,13 @@ export default function PhotoMap({ lib, onOpen, onList }: { lib: Library; onOpen
   // Then the groups for the part in view, once the map stops moving.
   useEffect(() => {
     if (!view || !size.w) return
-    const url = `/photos/map?library=${lib.id}&zoom=${groupZoom(view.z)}&bbox=${boxParam(viewBox(view, size))}`
+    const zoom = groupZoom(view.z), bbox = boxParam(viewBox(view, size))
+    const url = `${zoom}|${bbox}`
     const known = cache.current.get(url)
     if (known) { asked.current = url; setAnswer(known); return }
     const ask = () => {
       asked.current = url
-      api.get<Answer>(url).then((r) => {
+      api.places(lib.id, { zoom, bbox }).then((r) => {
         cache.current.set(url, r)
         if (cache.current.size > 24) cache.current.delete(cache.current.keys().next().value!)
         if (asked.current === url) { setAnswer(r); setFailed(false) }
@@ -179,7 +178,7 @@ export default function PhotoMap({ lib, onOpen, onList }: { lib: Library; onOpen
     gesture.current = { dragged: gesture.current?.dragged || false, x: mid.x, y: mid.y, from: L, dist, mid }
   }
   const onPointerDown = (e: React.PointerEvent) => {
-    if ((e.pointerType === 'mouse' && e.button !== 0) || (e.target as Element).closest('.gal-map-ctl')) return
+    if ((e.pointerType === 'mouse' && e.button !== 0) || (e.target as Element).closest('.wp-map-ctl')) return
     pointers.current.set(e.pointerId, at(e))
     if (pointers.current.size > 2) return
     if (pointers.current.size === 1) gesture.current = null
@@ -232,7 +231,7 @@ export default function PhotoMap({ lib, onOpen, onList }: { lib: Library; onOpen
       if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setMoving(true) }
       return
     }
-    if (e.key === 'Enter' || e.key === 'Escape' || e.key === 'Backspace' || isBackKey(e)) { e.preventDefault(); setMoving(false); return }
+    if (e.key === 'Enter' || e.key === 'Escape' || e.key === 'Backspace' || e.key === 'GoBack' || e.key === 'BrowserBack') { e.preventDefault(); setMoving(false); return }
     const d = ({ ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0] } as Record<string, number[]>)[e.key]
     if (d) { e.preventDefault(); pan(d[0], d[1]) }
   }
@@ -258,7 +257,7 @@ export default function PhotoMap({ lib, onOpen, onList }: { lib: Library; onOpen
     const bbox = boxParam({ south: Math.max(-90, c.south - pad), west: Math.max(-180, c.west - pad), north: Math.min(90, c.north + pad), east: Math.min(180, c.east + pad) })
     const before = after && areaNow.current?.group === c ? areaNow.current.photos : []
     areaNow.current = { group: c, photos: before }
-    api.get<{ photos: Photo[]; nextCursor: string }>(`/photos/list?library=${lib.id}&limit=200&bbox=${bbox}${after ? `&cursor=${encodeURIComponent(after)}` : ''}`).then((r) => {
+    api.photos(lib.id, {}, { limit: 200, bbox, ...(after ? { cursor: after } : {}) }).then((r) => {
       if (areaNow.current?.group !== c) return // another place was chosen meanwhile
       const photos = [...before, ...r.photos]
       areaNow.current = { group: c, photos }
@@ -315,23 +314,23 @@ export default function PhotoMap({ lib, onOpen, onList }: { lib: Library; onOpen
   const landCopies = view && s.w ? worldCopies(view, s, s.w / 2) : []
   const scale = view ? scaleOf(view.z) : 1
   // A television's remote has arrows, OK and Back, and no + or − or Tab (TV-MODE.md: no computer keys on a TV).
-  const tv = document.documentElement.classList.contains('tv-mode')
+  const tv = ['tvos', 'androidtv'].includes(host().hello.platform ?? '')
   const hint = tv
     ? (moving ? 'The arrows move the map, Channel up and down zoom. OK or Back when done.' : 'Press OK to move the map with the arrows. The arrows go from group to group.')
     : moving ? 'Arrows move the map, + and − zoom. Enter or Back when done.' : 'Press Enter to move the map with the arrows. + and − zoom. Tab or the arrows go from group to group.'
 
   return (
-    <div className="gal-map-wrap">
-      <div className="gal-map-main">
-        <div className={'gal-map' + (moving ? ' moving' : '') + (tiles && !tilesBroken ? ' online' : '')} ref={box} tabIndex={0}
+    <div className="wp-map-wrap">
+      <div className="wp-map-main">
+        <div className={'wp-map' + (moving ? ' moving' : '') + (tiles && !tilesBroken ? ' online' : '')} ref={box} tabIndex={0}
           role="group" aria-roledescription="map" aria-label="Map of where pictures were taken" aria-describedby={`${ids}-hint`}
           onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={onPointerUp}
           onClickCapture={(e) => { if (swallowClick.current) { e.stopPropagation(); e.preventDefault() } }}
           onDoubleClick={(e) => { if ((e.target as Element).closest('button')) return; const r = box.current!.getBoundingClientRect(); zoomBy(1, e.clientX - r.left, e.clientY - r.top) }}
           onKeyDown={onKeyDown} onFocus={(e) => setFocused(e.target === e.currentTarget)} onBlur={() => { setFocused(false); setMoving(false) }}>
-          <div className="gal-map-layer" ref={layer}>
-            {land && view && (
-              <svg className="gal-land" width={s.w} height={s.h} aria-hidden="true">
+          <div className="wp-map-layer" ref={layer}>
+            {view && (
+              <svg className="wp-land" width={s.w} height={s.h} aria-hidden="true">
                 <defs><path id={`${ids}-land`} d={land} fillRule="evenodd" /></defs>
                 {landCopies.map((k) => {
                   const o = toScreen(view, s, 0, 0, k)
@@ -340,19 +339,19 @@ export default function PhotoMap({ lib, onOpen, onList }: { lib: Library; onOpen
               </svg>
             )}
             {tiles && !tilesBroken && tileImgs.map((t) => (
-              <img key={t.key} className="gal-tile-img" src={t.src} alt="" draggable={false} referrerPolicy="no-referrer" decoding="async"
+              <img key={t.key} className="wp-tile-img" src={t.src} alt="" draggable={false} referrerPolicy="no-referrer" decoding="async"
                 onLoad={() => tileDone(true)} onError={(e) => { (e.target as HTMLImageElement).style.visibility = 'hidden'; tileDone(false) }}
                 style={{ left: t.left, top: t.top, width: t.size + 0.5, height: t.size + 0.5 }} />
             ))}
             {pins.map(({ c, key, left, top, seen }) => (
-              <button key={key} type="button" className={'gal-pin' + (lit === c.coverId ? ' lit' : '')} style={{ left, top }} onClick={() => choose(c)}
+              <button key={key} type="button" className={'wp-pin' + (lit === c.coverId ? ' lit' : '')} style={{ left, top }} onClick={() => choose(c)}
                 aria-label={describe(c)} title={describe(c)} tabIndex={seen ? 0 : -1} aria-hidden={seen ? undefined : true}>
-                <img src={photoThumb(c.coverId, 160)} alt="" loading="lazy" draggable={false} />
+                <Pic id={c.coverId} width={160} />
                 {c.count > 1 && <b aria-hidden="true">{compact.format(c.count)}</b>}
               </button>
             ))}
           </div>
-          <div className="gal-map-ctl" role="group" aria-label="Map controls">
+          <div className="wp-map-ctl" role="group" aria-label="Map controls">
             <button type="button" className="btn icon" onClick={() => zoomBy(1)} aria-label="Zoom in" title="Zoom in">＋</button>
             <button type="button" className="btn icon" onClick={() => zoomBy(-1)} aria-label="Zoom out" title="Zoom out">－</button>
             <button type="button" className="btn icon" onClick={() => pan(0, -1)} aria-label="Move north" title="Move north"><IconUp /></button>
@@ -362,31 +361,31 @@ export default function PhotoMap({ lib, onOpen, onList }: { lib: Library; onOpen
             <button type="button" className="btn icon" onClick={fitAll} aria-label="Show every picture" title="Show every picture"><IconHome /></button>
             {online.tiles && (
               <button type="button" className={'btn icon' + (outline ? '' : ' on')} aria-pressed={!outline} aria-label="Online map" title={outline ? 'Use the online map' : 'Use the outline, which asks nothing online'}
-                onClick={() => { const v = !outline; setOutline(v); try { localStorage.setItem(OUTLINE_KEY, v ? '1' : '0') } catch { /* this device can't remember it */ } }}>
+                onClick={() => { const v = !outline; setOutline(v); api.setOutline(v).catch(() => {}) }}>
                 <IconGlobe />
               </button>
             )}
           </div>
-          <p id={`${ids}-hint`} className={'gal-map-hint' + (focused || moving ? ' shown' : '')}>{hint}</p>
-          <span className="gal-map-credit">{tiles && !tilesBroken ? <>Map: {online.attribution || hostOf(tiles)}</> : 'Outline: Natural Earth'}</span>
-          {first && total === 0 && !failed && <div className="gal-map-empty"><b>No pictures with a location yet</b><p>Phones and some cameras save where a picture was taken. Those pictures appear here.</p></div>}
-          {failed && <div className="gal-map-empty" role="alert"><b>The map couldn’t be loaded</b><p>The server didn’t answer. It tries again when you move the map.</p></div>}
+          <p id={`${ids}-hint`} className={'wp-map-hint' + (focused || moving ? ' shown' : '')}>{hint}</p>
+          <span className="wp-map-credit">{tiles && !tilesBroken ? <>Map: {online.attribution || hostOf(tiles)}</> : 'Outline: Natural Earth'}</span>
+          {first && total === 0 && !failed && <div className="wp-map-empty"><b>No pictures with a location yet</b><p>Phones and some cameras save where a picture was taken. Those pictures appear here.</p></div>}
+          {failed && <div className="wp-map-empty" role="alert"><b>The map couldn’t be loaded</b><p>The server didn’t answer. It tries again when you move the map.</p></div>}
         </div>
         {tiles && (
-          <p className="gal-map-note muted">
+          <p className="wp-map-note muted">
             {tilesBroken ? 'The online map isn’t answering, so the outline is shown.' : <>This map is drawn by {hostOf(tiles)}: your device asks it for the area in view, so it learns roughly where you look. Your pictures and their places stay on this server.</>}
           </p>
         )}
-        {answer?.truncated && <p className="gal-map-note muted">There are too many places to show at once here. Zoom in to see them all.</p>}
+        {answer?.truncated && <p className="wp-map-note muted">There are too many places to show at once here. Zoom in to see them all.</p>}
       </div>
-      <section className="gal-map-list" aria-labelledby={`${ids}-list`}>
+      <section className="wp-map-list" aria-labelledby={`${ids}-list`}>
         <h2 id={`${ids}-list`}>{inView.length ? `${inView.length} ${inView.length === 1 ? 'place' : 'places'} in view` : 'Places in view'}</h2>
         {first && total > 0 && !inView.length && <p className="muted">No pictures here. <button type="button" className="btn sm ghost" onClick={fitAll}>Show every picture</button></p>}
         <ul data-nav-group>
           {shownInList.map((c) => (
             <li key={c.coverId}>
               <button type="button" onClick={() => openArea(c)} onMouseEnter={() => setLit(c.coverId)} onMouseLeave={() => setLit(null)} onFocus={() => setLit(c.coverId)} onBlur={() => setLit(null)}>
-                <img src={photoThumb(c.coverId, 160)} alt="" loading="lazy" />
+                <Pic id={c.coverId} width={160} />
                 <span><b>{pictures(c.count)}</b><span className="muted">{placeName(c.lat, c.lon)}</span>{when(c) && <span className="muted">{when(c)}</span>}</span>
               </button>
             </li>
@@ -395,16 +394,16 @@ export default function PhotoMap({ lib, onOpen, onList }: { lib: Library; onOpen
         {inView.length > shownInList.length && <p className="muted">And {inView.length - shownInList.length} more. Zoom in to see them.</p>}
       </section>
       {area && (
-        <section className="gal-map-area" aria-labelledby={`${ids}-area`}>
-          <div className="gal-sub">
+        <section className="wp-map-area" aria-labelledby={`${ids}-area`}>
+          <div className="wp-sub">
             <h2 id={`${ids}-area`} ref={areaHead} tabIndex={-1}>{pictures(area.photos.length)}{area.next ? ' so far' : ''} <span className="muted">· {placeName(area.group.lat, area.group.lon)}</span></h2>
             <button type="button" className="btn sm ghost" onClick={() => { move(fitView(groupBox(area.group), sizeRef.current, MAX_ZOOM - 1), 0) }}>Show on the map</button>
             <button type="button" className="btn sm ghost" onClick={() => { areaNow.current = null; setArea(null) }}><IconClose /> Close</button>
           </div>
-          <div className="gal-grid small">
+          <div className="wp-grid small">
             {area.photos.map((p) => (
-              <button key={p.id} type="button" className="gal-tile" style={{ flexGrow: p.width && p.height ? p.width / p.height : 1.4, flexBasis: ((p.width && p.height ? p.width / p.height : 1.4) * 130) }} aria-label={p.title} onClick={() => onOpen(p.id)}>
-                <img src={photoThumb(p.id, 320, p.updatedAt)} alt="" loading="lazy" />
+              <button key={p.id} type="button" className="wp-tile" style={{ flexGrow: p.width && p.height ? p.width / p.height : 1.4, flexBasis: ((p.width && p.height ? p.width / p.height : 1.4) * 130) }} aria-label={p.title} onClick={() => onOpen(p.id)}>
+                <Pic id={p.id} width={320} />
               </button>
             ))}
           </div>

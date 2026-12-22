@@ -1,0 +1,62 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "mapOnline": {
+      "type": "boolean",
+      "title": "Use an online map",
+      "description": "Off: only the outline, and nothing leaves this server. Without an online map, the photo map draws the world's outline from this server and asks no one for anything. With one, each person's browser asks the map's provider for the squares it shows, so the provider sees roughly where they are looking.",
+      "default": false,
+      "x-witty-group": "Online map"
+    },
+    "mapServer": {
+      "type": "string",
+      "format": "uri",
+      "title": "Online map server",
+      "description": "The https address of the server your map provider gives you, such as https://tiles.example.org. The map's page may load pictures from this server and from nowhere else outside. It has to be a name on the internet: an address in numbers or in your own network can't be used. Where the provider writes {s} for several servers, name one of them. Use a provider whose terms allow it.",
+      "default": "",
+      "maxLength": 299,
+      "x-witty-group": "Online map"
+    },
+    "mapSquares": {
+      "type": "string",
+      "title": "Where the map squares are on it",
+      "description": "The rest of the address, from the first / on, with {z}, {x} and {y} where the provider has them, such as /{z}/{x}/{y}.png. A key the provider gives you goes here too, as in /{z}/{x}/{y}.png?key=abc. Everyone who opens the map can see it.",
+      "default": "/{z}/{x}/{y}.png",
+      "maxLength": 399,
+      "allOf": [
+        {
+          "pattern": "^/[^\"'<>\\\\#\\s]*$"
+        },
+        {
+          "pattern": "\\{z\\}"
+        },
+        {
+          "pattern": "\\{x\\}"
+        },
+        {
+          "pattern": "\\{y\\}"
+        }
+      ],
+      "x-witty-group": "Online map"
+    },
+    "mapAttribution": {
+      "type": "string",
+      "title": "Credit to show on the map",
+      "description": "The credit the provider asks for, as one line of plain text.",
+      "default": "",
+      "maxLength": 200,
+      "pattern": "^[^<>\\r\\n]*$",
+      "x-witty-group": "Online map"
+    },
+    "mapOutline": {
+      "type": "boolean",
+      "title": "Use the outline of the world",
+      "description": "On: the photo map draws only the world's outline, even when an administrator has set up an online map, so nothing leaves this server when you look at it. This is yours alone.",
+      "default": false,
+      "x-witty-scope": "person",
+      "x-witty-group": "Your map"
+    }
+  },
+  "additionalProperties": false
+}
