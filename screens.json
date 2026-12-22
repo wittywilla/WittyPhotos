@@ -1,0 +1,357 @@
+{
+  "sdui": 9,
+  "module": "wittyphotos",
+  "theme": {
+    "label": "Photos"
+  },
+  "pages": [
+    {
+      "id": "wittyphotos-library",
+      "kind": "library",
+      "title": "{library}",
+      "icon": "photo",
+      "description": "A photo library: WittyPhotos' timeline view (timeline, albums, favourites, folders, viewer) where the app can draw web views; elsewhere its albums, then every photo, newest first.",
+      "match": {
+        "libraryKind": "photos"
+      },
+      "sections": [
+        {
+          "id": "timeline",
+          "component": "NativeView",
+          "props": {
+            "view": "wittyphotos.timeline",
+            "library": "$library",
+            "ownHeading": true
+          },
+          "children": [
+            {
+              "id": "albums",
+              "component": "Shelf",
+              "props": {
+                "cardStyle": "photo",
+                "empty": "hide",
+                "seeAll": "never",
+                "title": "Albums"
+              },
+              "source": {
+                "library": "$library",
+                "type": "wittyphotos.albums"
+              }
+            },
+            {
+              "id": "all",
+              "component": "Grid",
+              "props": {
+                "cardStyle": "photo",
+                "empty": "message",
+                "emptyText": "No photos yet. Put pictures in this library's folders and scan it.",
+                "showTitles": false
+              },
+              "source": {
+                "library": "$library",
+                "type": "recentlyAdded"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "wittyphotos",
+      "kind": "photos",
+      "title": "Photos",
+      "icon": "photo",
+      "description": "Every photo library together, newest first, then the albums in each.",
+      "sections": [
+        {
+          "id": "recent",
+          "component": "Shelf",
+          "props": {
+            "cardSize": "l",
+            "cardStyle": "photo",
+            "seeAll": "always",
+            "showTitles": false,
+            "title": "{each}",
+            "empty": "message",
+            "emptyText": "No pictures yet. Put pictures in this library's folders and scan it."
+          },
+          "source": {
+            "library": "$each",
+            "type": "recentlyAdded"
+          },
+          "repeat": {
+            "over": "libraries",
+            "kinds": [
+              "photos"
+            ]
+          }
+        },
+        {
+          "id": "albums",
+          "component": "Shelf",
+          "props": {
+            "cardStyle": "photo",
+            "empty": "hide",
+            "seeAll": "never",
+            "title": "Albums in {each}"
+          },
+          "source": {
+            "library": "$each",
+            "type": "wittyphotos.albums"
+          },
+          "repeat": {
+            "over": "libraries",
+            "kinds": [
+              "photos"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "wittyphotos-albums",
+      "kind": "custom",
+      "title": "{title}",
+      "icon": "collection",
+      "description": "A photo library's albums on every app: the person's own and the shared ones, each opening its pictures. Opened with ?item=<library id>&name=<its name>.",
+      "scope": "wittyphotos",
+      "sections": [
+        {
+          "id": "albums",
+          "component": "Grid",
+          "props": {
+            "cardStyle": "photo",
+            "empty": "message",
+            "emptyText": "No albums yet. Albums are made in a browser or the desktop app."
+          },
+          "source": {
+            "library": "$item",
+            "type": "wittyphotos.albums"
+          }
+        }
+      ]
+    },
+    {
+      "id": "wittyphotos-album",
+      "kind": "custom",
+      "title": "{title}",
+      "icon": "photo",
+      "description": "One album's pictures on every app, newest added first, each opening as in its library. Opened with ?item=<album id>&name=<its name>.",
+      "scope": "wittyphotos",
+      "sections": [
+        {
+          "id": "photos",
+          "component": "Grid",
+          "props": {
+            "cardStyle": "photo",
+            "empty": "message",
+            "emptyText": "This album is empty, or holds nothing this profile may see.",
+            "showTitles": false
+          },
+          "source": {
+            "album": "$item",
+            "type": "wittyphotos.album"
+          }
+        }
+      ]
+    },
+    {
+      "id": "wittyphotos-map",
+      "kind": "custom",
+      "title": "{title}",
+      "icon": "photo",
+      "description": "A photo library's map. Opened with ?item=<library id>&name=<its name>. Apps without web views show the library's pictures.",
+      "scope": "wittyphotos",
+      "sections": [
+        {
+          "id": "map",
+          "component": "NativeView",
+          "props": {
+            "view": "wittyphotos.map",
+            "library": "$item",
+            "ownHeading": true
+          },
+          "children": [
+            {
+              "id": "all",
+              "component": "Grid",
+              "props": {
+                "cardStyle": "photo",
+                "empty": "message",
+                "emptyText": "No photos yet. Put pictures in this library's folders and scan it.",
+                "showTitles": false
+              },
+              "source": {
+                "library": "$item",
+                "type": "recentlyAdded"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "wittyphotos-admin",
+      "kind": "custom",
+      "title": "Photo libraries",
+      "icon": "photo",
+      "description": "For administrators: each photo library's scan, as the server shows it (how far it has got, and Scan for changes and Full rescan), then a way to the Photos page. Everyone else sees what it is and a way to Photos, and the scans say only administrators can start them.",
+      "scope": "wittyphotos",
+      "sections": [
+        {
+          "id": "about",
+          "component": "Text",
+          "props": {
+            "role": "body",
+            "text": "Photo libraries are scanned by the server. After you add pictures to a library's folders, scan it here to see them in Photos. The online map's address and credit are in this module's settings."
+          }
+        },
+        {
+          "id": "scan",
+          "component": "List",
+          "props": {
+            "title": "{each}",
+            "empty": "message",
+            "emptyText": "Only administrators can scan a library."
+          },
+          "source": {
+            "item": "$each",
+            "type": "libraryScan"
+          },
+          "repeat": {
+            "over": "libraries",
+            "kinds": [
+              "photos"
+            ]
+          }
+        },
+        {
+          "id": "none",
+          "component": "Text",
+          "props": {
+            "role": "caption",
+            "text": "There is no photo library yet. An administrator adds one in the server's library settings."
+          },
+          "when": {
+            "not": {
+              "hasLibrary": "photos"
+            }
+          }
+        },
+        {
+          "id": "open",
+          "component": "Button",
+          "props": {
+            "label": "Open Photos",
+            "icon": "photo",
+            "variant": "secondary",
+            "to": "/page/wittyphotos"
+          }
+        }
+      ]
+    }
+  ],
+  "presets": [
+    {
+      "id": "wittyphotos-recent",
+      "label": "New photos in each library",
+      "description": "A row of large pictures for each photo library, newest first.",
+      "section": {
+        "id": "photos",
+        "component": "Shelf",
+        "props": {
+          "cardSize": "l",
+          "cardStyle": "photo",
+          "seeAll": "always",
+          "showTitles": false,
+          "title": "{each}"
+        },
+        "source": {
+          "library": "$each",
+          "type": "recentlyAdded"
+        },
+        "repeat": {
+          "over": "libraries",
+          "kinds": [
+            "photos"
+          ]
+        }
+      }
+    }
+  ],
+  "sources": [
+    {
+      "type": "wittyphotos.albums",
+      "label": "Photo albums",
+      "description": "The albums a person sees in a photo library: their own and the shared ones, each with its cover and how many pictures they may see in it, opening the album.",
+      "icon": "collection",
+      "category": "library",
+      "params": [
+        {
+          "name": "library",
+          "type": "ref",
+          "label": "Library",
+          "help": "The photo library's ID: $library on its page, $each over libraries.",
+          "required": true
+        }
+      ],
+      "yields": [
+        "collection"
+      ],
+      "cardStyle": "photo",
+      "paged": false,
+      "title": "Albums"
+    },
+    {
+      "type": "wittyphotos.album",
+      "label": "An album's pictures",
+      "description": "The pictures in one album that the person may see, newest added first.",
+      "icon": "photo",
+      "category": "library",
+      "params": [
+        {
+          "name": "album",
+          "type": "ref",
+          "label": "Album",
+          "help": "The album's ID, $item on its page.",
+          "required": true
+        }
+      ],
+      "yields": [
+        "photo"
+      ],
+      "cardStyle": "photo",
+      "paged": false
+    }
+  ],
+  "navigation": [
+    {
+      "id": "wittyphotos",
+      "label": "Photos",
+      "icon": "photo",
+      "type": "page",
+      "page": "wittyphotos",
+      "when": {
+        "hasLibrary": "photos"
+      },
+      "placement": {
+        "phone": "more"
+      }
+    },
+    {
+      "id": "wittyphotos-admin",
+      "label": "Photo libraries",
+      "icon": "library",
+      "type": "page",
+      "page": "wittyphotos-admin",
+      "when": {
+        "admin": true,
+        "hasLibrary": "photos"
+      },
+      "placement": {
+        "phone": "more",
+        "tv": "hidden"
+      }
+    }
+  ]
+}

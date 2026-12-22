@@ -3,6 +3,33 @@
 What changed in WittyPhotos, newest first. What changed before it had a repository of its own is in the
 [WittyMediaServer changelog](https://github.com/wittywilla/WittyMediaServer/blob/master/CHANGELOG.md).
 
+## 0.8.0-alpha
+
+Built on the SDK at revision `ac2013e`: pictures are drawn from the host's picture ids, the pages use the bridge's picture kinds, `play`, `navigate` and `back` as it documents them, and a removed photo library's albums are forgotten when the host says `library.removed`. The viewer can save the original file (up to 64 MB, through a module route and the bridge's `save`) and show the picture on another device (`cast`). Administrators get a Photo libraries page with the server's scan rows for each photo library. The map's settings are grouped. `docs/plans/parity/wittyphotos.md` lists every row with its test.
+
+The photo pages are web views of module API 7: the timeline with the viewer and albums, and the photo map, served from the module's own routes. A picture with no date of its own is dated by its file name, a live photo shows a Live button and plays its clip on the picture (muted and looping, on press and hold or hover, from the address the host's bridge gives), and the slideshow and adding to an album from the viewer are tested. Favourites belong to the module, the map outline is a per-person setting, and map tile hosts are limited to a listed set.
+
+## 0.7.0-alpha
+
+### What's new
+
+- **Written in Rust, for module API 7.** The program is a Rust module on the WittyModule 0.10 SDK, for servers 0.10.0-alpha and later in the 0.10 series. It does what the Go program did: what a photo says about itself, albums, the photo map and its settings, and the two sources the apps draw albums from. Its manifest is `witty.json`, its routes `api.json`, its settings `settings.json`.
+- **The server asks it about photos through the scan.** Describing a photo gives its date, offset, camera, lens, exposure, position and size; camera RAW files (25 endings) are claimed by the module itself.
+- **RAW previews and EXIF over two routes** (`/preview`, `/exif`) in place of the Go helper's `read`, `dimensions` and `preview` calls. The refusals keep their names: `bad-call`, `no-preview`, `no-exif`.
+
+### Changed and fixed
+
+- **Pictures are checked one by one against the library** (the server's list call can't be asked about a set of numbers), sixteen at a time.
+- **Bodies are refused above their limit** (16 KB for an album, 64 KB for a list of pictures) with 413, before they are read.
+- **Taking the module off** can keep the albums or remove the data folder, and a library that is gone takes its albums at the next scan.
+- **Only the data, library, media and users permissions** are asked for, each with its reason. Nothing leaves the server.
+
+### Developer notes
+
+- `crates/witty-photo-meta` has the EXIF, picture-size and RAW-preview readers, with no dependencies, and every test of the Go parsers with the same inputs. `crates/wittyphotos` is the module.
+- The Go files, `go.mod` and the `wittymodule` check are gone. `module.json`, `integration.json` and `sdui.json` stay for the web part and its build; `docs/RUST-PORT.md` says what became what.
+- CI runs `cargo fmt --check`, `cargo clippy`, `cargo test`, `witty check --strict` and `witty test`. The release workflows still use the Go release tool and are unchanged.
+
 ## 0.6.0
 
 ### What's new

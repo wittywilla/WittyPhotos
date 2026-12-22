@@ -1,0 +1,116 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+//
+// WittyPhotos - Photo libraries: what a photo says about itself, including RAW files, without decoding it.
+// Copyright (C) 2026 WittyWilla and contributors
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU Affero General Public License as published
+// by the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+// GNU Affero General Public License for more details.
+//
+// You should have received a copy of the GNU Affero General Public License
+// along with this program. If not, see <https://www.gnu.org/licenses/>.
+
+//! WittyPhotos, a module for WittyMediaServer (module API 7): what a photo says about itself for
+//! the server's scans (EXIF, picture sizes, RAW files), the albums and the map, kept in its own
+//! database, and the sources of its pages. What a person may see is always asked of the server as
+//! that person.
+
+mod albums;
+mod host;
+mod map;
+mod model;
+mod names;
+mod pages;
+mod photos;
+mod routes;
+mod scan;
+mod sources;
+mod state;
+mod store;
+#[cfg(test)]
+mod tests;
+
+use host::CxHost;
+use routes::App;
+use scan::CxFiles;
+use std::sync::Arc;
+use witty::{
+    Cx, Module, Problem, events,
+    module::{BackupPrepared, Describe, Described, Event, Identified, Identify, SourceAnswer, SourceRequest, Uninstall},
+};
+
+/// An account was deleted, or a library removed: what the module kept of it goes too.
+async fn forget(app: Arc<App>, event: Event) -> Result<(), Problem> {
+    if event.r#type == events::LIBRARY_REMOVED
+        && let Some(library) = event.data.get("library").and_then(|v| v.as_str()).and_then(|v| v.parse::<i64>().ok())
+    {
+        app.scans.finished(library);
+        app.recent.forget_library(library);
+    }
+    Ok(app.state.heard(&event.r#type, &event.data)?)
+}
+
+/// A scan finished: the page's "Scanning..." ends, and what was read of the library is read again.
+async fn scan_finished(app: Arc<App>, event: Event) -> Result<(), Problem> {
+    if let Some(library) = event.data.get("library").and_then(|v| v.as_str()).and_then(|v| v.parse::<i64>().ok()) {
+        app.scans.finished(library);
+        app.recent.forget_library(library);
+    }
+    Ok(())
+}
+
+/// Answers a source for the person who asked.
+async fn source(app: Arc<App>, cx: Cx, name: &'static str, req: SourceRequest) -> Result<SourceAnswer, Problem> {
+    let who = routes::who(&cx).ok();
+    let db = app.state.db()?;
+    Ok(sources::answer(&db, &CxHost(&cx), who.as_ref(), name, &req).await?)
+}
+
+/// The module is being removed.
+async fn uninstall(app: Arc<App>, u: Uninstall) -> Result<(), Problem> {
+    app.state.uninstall(u.remove_data).map_err(|e| Problem::new(500, "PHOTOS500", "WittyPhotos couldn't remove its data", e.to_string()))
+}
+
+// One thread is enough for work that is mostly waiting, and it keeps the module small.
+#[tokio::main(flavor = "current_thread")]
+async fn main() -> std::process::ExitCode {
+    let app = Arc::new(App::new(state::State::new(witty::data())));
+    // Each handler holds the app, and hands a copy to every call.
+    let [a, b, c, d, e, f, g, h, i] = std::array::from_fn::<Arc<App>, 9, _>(|_| app.clone());
+    Module::new()
+        .routes(routes::router(app.clone()))
+        .identify(|_, r: Identify| async move { Ok::<Identified, Problem>(scan::identify(&r)) })
+        .describe(|cx, r: Describe| async move {
+            let files = CxFiles { cx: &cx, as_module: true };
+            Ok::<Described, Problem>(scan::describe(&files, &r).await?)
+        })
+        .source(sources::SOURCE_ALBUMS, move |cx, r| source(a.clone(), cx, sources::SOURCE_ALBUMS, r))
+        .source(sources::SOURCE_ALBUM, move |cx, r| source(b.clone(), cx, sources::SOURCE_ALBUM, r))
+        .event(events::USER_DELETED, move |_, ev| forget(c.clone(), ev))
+        .event(events::LIBRARY_REMOVED, move |_, ev| forget(i.clone(), ev))
+        .event(events::LIBRARY_SCAN_FINISHED, move |_, ev| scan_finished(d.clone(), ev))
+        .backup(move |_| {
+            let app = e.clone();
+            async move { Ok(app.state.flush().map(|()| BackupPrepared::default())?) }
+        })
+        .quiesce(move |_| {
+            let app = f.clone();
+            async move { Ok(app.state.quiesce()?) }
+        })
+        .restore(move |_| {
+            let app = g.clone();
+            async move {
+                app.state.restore();
+                Ok(())
+            }
+        })
+        .uninstall(move |_, u| uninstall(h.clone(), u))
+        .run()
+        .await
+}
