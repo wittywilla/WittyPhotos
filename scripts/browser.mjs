@@ -168,7 +168,7 @@ try {
   await run("document.querySelector('[aria-label=\"Add to album\"]').click()", view)
   await until('the albums list', () => run("!![...document.querySelectorAll('.wp-pick button')].find((b) => /Holiday/.test(b.textContent))", view))
   await run("[...document.querySelectorAll('.wp-pick button')].find((b) => /Holiday/.test(b.textContent)).click()", view)
-  await until('the album is asked to take it', async () => /addAlbumItems",\{"id":1\},\{"ids":\[\d+\]\}/.test(await hostLog()))
+  await until('the album is asked to take it', async () => /addAlbumItems",\{"id":1\},\{"ids":\["\d+"\]\}/.test(await hostLog()))
   await until('the dialog closes', () => run("!document.querySelector('.wp-dialog')", view))
   await run("document.querySelector('[aria-label^=\"Open in the app\"]').click()", view)
   await until('the app is asked to open it', async () => /"navigate",\{"page":"detail","params":\{"item":"\d+"\}\}/.test(await hostLog()))
@@ -259,6 +259,7 @@ try {
   for (const [tab, re] of [['Albums', /Holiday/], ['Folders', /Trips/], ['Favorites', /Jun 10, 2025/], ['People & places', /planned/i]]) {
     await run(`[...document.querySelectorAll('.wp-tabs button')].find((b) => b.textContent === ${JSON.stringify(tab)}).click()`, view)
     await until(`${tab} answers`, async () => re.test(await run('document.body.innerText', view)))
+    await until(`${tab} is in the address`, async () => (await hostLog()).includes(`"navigate",{"view":"timeline","params":{"library":"7","tab":"${tab === 'People & places' ? 'people' : tab.toLowerCase()}"}}`))
   }
   await shot('albums')
   await run("[...document.querySelectorAll('.wp-tabs button')].find((b) => b.textContent === 'Map').click()", view)

@@ -47,10 +47,12 @@ test('witty.json declares the views the build makes, and the pages hold nothing 
   }
 })
 
-test('the map view lists the tile providers, and only it does', () => {
-  assert.ok(manifest.views.map.images.length > 0 && manifest.views.map.images.length <= 8)
-  assert.equal(manifest.views.timeline.images, undefined, 'the timeline loads no pictures from outside')
-  for (const h of manifest.views.map.images) assert.match(h, /^https:\/\/[a-z0-9.-]+(:\d+)?$/)
+test('the map view may load pictures from the server an administrator names, and only it may', () => {
+  assert.deepEqual(manifest.views.map.imageSettings, ['mapServer'])
+  for (const v of Object.values(manifest.views)) assert.equal(v.images, undefined, 'no host is built in')
+  assert.equal(manifest.views.timeline.imageSettings, undefined, 'the timeline loads no pictures from outside')
+  const server = json('settings.json').properties.mapServer
+  assert.deepEqual([server.type, server.format, server.default], ['string', 'uri', ''])
 })
 
 test('every route the pages call is one api.json documents, with the parameters the page sends', () => {
@@ -94,15 +96,20 @@ test('screens.json takes the views by name, with something in their place, and n
   assert.deepEqual([lib.kind, lib.match], ['library', { libraryKind: 'photos' }])
   assert.equal(lib.sections[0].props.view, 'wittyphotos.timeline')
   assert.equal(lib.sections[0].props.library, '$library')
-  // Sources: the module's own answer the two the process answers, and the rest are the app's.
+  // Sources: the module's own are the ones the process answers, and the rest are the app's.
   const own = screens.sources.map((s) => s.type).sort()
-  assert.deepEqual(own, ['wittyphotos.album', 'wittyphotos.albums'])
+  assert.deepEqual(own, ['wittyphotos.album', 'wittyphotos.albumForm', 'wittyphotos.albumTools', 'wittyphotos.albums', 'wittyphotos.favorites', 'wittyphotos.places'])
   const rust = readFileSync(join(root, 'crates/wittyphotos/src/sources.rs'), 'utf8')
   for (const t of own) assert.ok(rust.includes(`"${t}"`), `${t} is answered by the process`)
   const used = new Set()
   const sources = (list) => { for (const s of list ?? []) { if (s.source) used.add(s.source.type); sources(s.children) } }
   for (const p of screens.pages) sources(p.sections)
   for (const t of used) assert.ok(own.includes(t) || ['recentlyAdded', 'libraryScan'].includes(t), `${t} isn't one the module or the app answers`)
+  // Commands: every one a page runs is declared, and answered by the process.
+  const ops = screens.commands.map((c) => c.op).sort()
+  for (const op of ops) assert.ok(op.startsWith('wittyphotos:') && rust.includes(`"${op.slice('wittyphotos:'.length)}"`), `${op} is answered by the process`)
+  const pressed = (list) => { for (const s of list ?? []) { if (s.props?.op) assert.ok(ops.includes(s.props.op), `${s.props.op} is declared`); pressed(s.children) } }
+  for (const p of screens.pages) pressed(p.sections)
   // The Photos entry in the navigation, shown when a photo library exists and under More on phones, and
   // the preset of the page editor.
   assert.deepEqual(screens.navigation.map((n) => [n.page, n.when, n.placement]), [
@@ -110,7 +117,7 @@ test('screens.json takes the views by name, with something in their place, and n
     ['wittyphotos-admin', { admin: true, hasLibrary: 'photos' }, { phone: 'more', tv: 'hidden' }],
   ])
   assert.deepEqual(screens.presets.map((p) => p.id), ['wittyphotos-recent'])
-  assert.deepEqual(screens.pages.map((p) => p.id).sort(), ['wittyphotos', 'wittyphotos-admin', 'wittyphotos-album', 'wittyphotos-albums', 'wittyphotos-library', 'wittyphotos-map'])
+  assert.deepEqual(screens.pages.map((p) => p.id).sort(), ['wittyphotos', 'wittyphotos-admin', 'wittyphotos-album', 'wittyphotos-album-edit', 'wittyphotos-album-new', 'wittyphotos-albums', 'wittyphotos-library', 'wittyphotos-map'])
   // The admin page: something for everyone (its text and a way to Photos), the server's own scan rows for
   // each photo library, and every button a stop for a remote. Only the icons of the catalogue.
   const admin = screens.pages.find((p) => p.id === 'wittyphotos-admin')
@@ -132,7 +139,7 @@ test('screens.json takes the views by name, with something in their place, and n
   assert.equal(screens.settings, undefined)
   const settings = json('settings.json')
   assert.equal(settings.properties.mapOutline['x-witty-scope'], 'person')
-  for (const k of ['mapOnline', 'mapTiles', 'mapAttribution']) {
+  for (const k of ['mapOnline', 'mapServer', 'mapSquares', 'mapAttribution']) {
     assert.equal(settings.properties[k]['x-witty-scope'], undefined, `${k} is the server's`)
     assert.equal(settings.properties[k]['x-witty-group'], 'Online map', `${k} is drawn in the online map's group`)
   }

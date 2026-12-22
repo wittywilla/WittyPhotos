@@ -40,7 +40,7 @@ const SHAPES = [[4000, 3000], [3000, 4000], [4000, 2250], [3000, 3000]]
 export const PHOTOS = Array.from({ length: 12 }, (_, i) => {
   const [width, height] = SHAPES[i % 4]
   const month = i < 5 ? '2025-06' : i < 9 ? '2025-05' : '2024-12'
-  return { id: 101 + i, title: `Test picture ${i + 1}`, kind: i === 11 ? 'video' : 'photo', takenAt: at(`${month}-${String(10 + i).padStart(2, '0')}T12:00:00`), width, height, raw: i === 3, favorite: i === 0 }
+  return { id: String(101 + i), title: `Test picture ${i + 1}`, kind: i === 11 ? 'video' : 'photo', takenAt: at(`${month}-${String(10 + i).padStart(2, '0')}T12:00:00`), width, height, raw: i === 3, favorite: i === 0 }
 })
 const place = (p, i) => (i < 6 ? { lat: 52.37 + i * 0.002, lon: 4.9 + i * 0.002 } : i < 9 ? { lat: 48.85, lon: 2.35 } : null)
 
@@ -61,7 +61,7 @@ window.__log = []
 window.__violations = []
 const params = { library: '7' }
 const answers = {
-  hello: () => ({ api: '7', module: 'wittyphotos', view, params, person: { id: 1, name: 'Alex', admin: true }, device: 'web', platform: 'web', theme: { mode: 'dark', tokens: {} }, locale: 'en' }),
+  hello: () => ({ api: '7', module: 'wittyphotos', view, params, person: { id: '1', name: 'Alex', admin: true }, device: 'web', platform: 'web', theme: { mode: 'dark', tokens: {} }, locale: 'en' }),
   call: async (p) => {
     if (p.operation === 'addAlbumItems') window.__log.push(['addAlbumItems', p.path, p.body])
     const r = await fetch('/api/' + p.operation, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(p) })
@@ -101,7 +101,7 @@ frame.src = '/view/' + view + '/index.html'
 
 /** The request handler of the made-up host. */
 export function fixtures(module) {
-  const albums = [{ id: 1, libraryId: 7, ownerId: 1, owner: 'Alex', name: 'Holiday', description: '', shared: false, count: 2, coverId: 101 }]
+  const albums = [{ id: 1, libraryId: '7', ownerId: '1', owner: 'Alex', name: 'Holiday', description: '', shared: false, count: 2, coverId: '101' }]
   const pics = new Map()
   return (req, res) => {
     const url = new URL(req.url, 'http://x')
@@ -115,24 +115,23 @@ export function fixtures(module) {
       const file = join(module, 'web/dist', name, rest.join('/') || 'index.html')
       if (!existsSync(file)) return send(404, 'text/plain', 'no')
       const origin = `http://${req.headers.host}`
-      const images = name === 'map' ? JSON.parse(readFileSync(join(module, 'witty.json'), 'utf8')).views.map.images.join(' ') : ''
       // What a host gives a view: nothing, except its own files and this server's pictures.
-      const csp = `default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' ${origin}/api/items/ ${images} data: blob:; media-src 'self' ${origin}/api/items/ blob:; base-uri 'none'; form-action 'none'`
+      const csp = `default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' ${origin}/api/items/ data: blob:; media-src 'self' ${origin}/api/items/ blob:; base-uri 'none'; form-action 'none'`
       return send(200, TYPES[extname(file)] || 'application/octet-stream', readFileSync(file), { 'content-security-policy': csp, 'access-control-allow-origin': '*' })
     }
     // What the bridge's image asks first: has the item a clip? Photos have, as the details say (live).
     if (url.pathname === '/api/clip') {
-      const p = PHOTOS.find((x) => x.id === Number(url.searchParams.get('item')))
+      const p = PHOTOS.find((x) => x.id === url.searchParams.get('item'))
       return p?.kind === 'photo' ? json({ path: `/api/items/${p.id}/motion?ticket=t` }) : json({ message: 'no clip' }, 404)
     }
     const motion = /^\/api\/items\/(\d+)\/motion$/.exec(url.pathname)
     if (motion) {
-      return send(PHOTOS.some((p) => p.id === Number(motion[1]) && p.kind === 'photo') && url.searchParams.get('ticket') ? 200 : 404, 'video/mp4', CLIP)
+      return send(PHOTOS.some((p) => p.id === motion[1] && p.kind === 'photo') && url.searchParams.get('ticket') ? 200 : 404, 'video/mp4', CLIP)
     }
     const image = /^\/api\/items\/(\d+)\/image$/.exec(url.pathname)
     if (image) {
       const id = Number(image[1])
-      const p = PHOTOS.find((x) => x.id === id) ?? { width: 4, height: 3 }
+      const p = PHOTOS.find((x) => x.id === image[1]) ?? { width: 4, height: 3 }
       const w = Math.min(Number(url.searchParams.get('w')) || 400, 96)
       const key = `${id}-${w}`
       if (!pics.has(key)) pics.set(key, png(w, Math.max(1, Math.round((w * p.height) / p.width)), [40 + (id % 5) * 40, 90, 200 - (id % 4) * 30], [20, 40, 80]))
@@ -144,7 +143,7 @@ export function fixtures(module) {
     req.on('data', (c) => (body += c))
     req.on('end', () => {
       const { operation, path = {}, query = {}, body: b } = body ? JSON.parse(body) : {}
-      const find = (id) => PHOTOS.find((p) => p.id === Number(id))
+      const find = (id) => PHOTOS.find((p) => p.id === String(id))
       const shown = () => {
         let l = PHOTOS
         if (query.favorites) l = l.filter((p) => p.favorite)
@@ -157,26 +156,26 @@ export function fixtures(module) {
       }
       const ym = (p) => { const d = new Date(p.takenAt * 1000); return d.getUTCFullYear() * 100 + d.getUTCMonth() + 1 }
       switch (operation) {
-        case 'getMe': return json({ id: 1, name: 'Alex', admin: true, canPost: true, canReact: true })
-        case 'listLibraries': return json([{ id: 7, name: 'Pictures' }])
+        case 'getMe': return json({ id: '1', name: 'Alex', admin: true, canPost: true, canReact: true })
+        case 'listLibraries': return json([{ id: '7', name: 'Pictures' }])
         case 'listMonths': {
           const m = new Map()
           for (const p of shown()) m.set(ym(p), (m.get(ym(p)) ?? 0) + 1)
           return json([...m].sort((a, c) => c[0] - a[0]).map(([y, count]) => ({ ym: y, count })))
         }
         case 'listPhotos': return json({ photos: shown().filter((p) => !query.ym || ym(p) === Number(query.ym)).sort((a, c) => c.takenAt - a.takenAt), nextCursor: '' })
-        case 'listFolders': return json([{ folder: 'Trips', count: 8, coverId: 101 }, { folder: '', count: 4, coverId: 109 }])
+        case 'listFolders': return json([{ folder: 'Trips', count: 8, coverId: '101' }, { folder: '', count: 4, coverId: '109' }])
         case 'getPhoto': {
           const p = find(path.id)
           return p ? json({ ...p, fileName: `test-${p.id}.jpg`, folder: 'Trips', sizeBytes: 3_400_000, make: 'Test', model: 'Camera', lens: '', exposure: '1/250', fNumber: 2.8, iso: 200, focalMm: 35, alt: 0, live: p.kind === 'photo', ...(place(p, p.id - 101) && { lat: place(p, p.id - 101).lat, lon: place(p, p.id - 101).lon }) }) : json({ message: 'no such picture' }, 404)
         }
         case 'setFavorite': { const p = find(path.id); p.favorite = !!b.on; return json({ favorite: p.favorite }) }
         case 'listAlbums': return json(albums)
-        case 'listAlbumItems': return json({ ids: [101, 102] })
-        case 'createAlbum': { const a = { id: albums.length + 1, libraryId: 7, ownerId: 1, owner: 'Alex', description: '', count: 0, coverId: 0, ...b }; albums.push(a); return json(a) }
+        case 'listAlbumItems': return json({ ids: ['101', '102'] })
+        case 'createAlbum': { const a = { id: albums.length + 1, libraryId: '7', ownerId: '1', owner: 'Alex', description: '', count: 0, coverId: '', ...b }; albums.push(a); return json(a) }
         case 'addAlbumItems': return json({ added: b.ids.length })
         case 'getOriginal': { const bytes = Buffer.from('original of ' + path.id); return send(200, 'application/octet-stream', bytes) }
-        case 'getScan': return json({ scanning: false })
+        case 'getScan': return json({ scanning: false, done: 0, found: 0 })
         case 'getMap': return json({ tiles: '', attribution: '', outline: false })
         case 'setMapOutline': return json({})
         case 'listPlaces': {

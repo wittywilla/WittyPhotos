@@ -5,9 +5,15 @@ What changed in WittyPhotos, newest first. What changed before it had a reposito
 
 ## 0.8.0-alpha
 
+- **Album pages in every app.** Making, editing and deleting an album, its cover, taking a picture out of it and favourites are on the pages every app draws, for those who may. The Photos page lists the maps and albums of your libraries.
+- **The library page keeps its place.** The tab, the open album or folder and the search are in the page's address, so a reload and Back return to them.
+- **A scan says how far it is:** files looked at, of how many, and pictures found.
+- **Any map provider.** An administrator names the server (`mapServer`) and the path of its squares (`mapSquares`). The list of allowed providers and the `mapTiles` setting are gone.
+- **Picture and library ids are text** in the routes and the database, as the host writes them.
+
 Built on the SDK at revision `ac2013e`: pictures are drawn from the host's picture ids, the pages use the bridge's picture kinds, `play`, `navigate` and `back` as it documents them, and a removed photo library's albums are forgotten when the host says `library.removed`. The viewer can save the original file (up to 64 MB, through a module route and the bridge's `save`) and show the picture on another device (`cast`). Administrators get a Photo libraries page with the server's scan rows for each photo library. The map's settings are grouped. `docs/plans/parity/wittyphotos.md` lists every row with its test.
 
-The photo pages are web views of module API 7: the timeline with the viewer and albums, and the photo map, served from the module's own routes. A picture with no date of its own is dated by its file name, a live photo shows a Live button and plays its clip on the picture (muted and looping, on press and hold or hover, from the address the host's bridge gives), and the slideshow and adding to an album from the viewer are tested. Favourites belong to the module, the map outline is a per-person setting, and map tile hosts are limited to a listed set.
+The photo pages are web views of module API 7: the timeline with the viewer and albums, and the photo map, served from the module's own routes. A picture with no date of its own is dated by its file name, a live photo shows a Live button and plays its clip on the picture (muted and looping, on press and hold or hover, from the address the host's bridge gives), and the slideshow and adding to an album from the viewer are tested. Favourites belong to the module, the map outline is a per-person setting.
 
 ## 0.7.0-alpha
 
