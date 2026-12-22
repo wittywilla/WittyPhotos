@@ -8,7 +8,7 @@
 import { useEffect, useRef, useState } from 'react'
 import * as api from './api'
 import { AddToAlbum } from './Albums'
-import { host, why } from './bridge'
+import { host, why, can, share } from './bridge'
 import { fmtSize, takenDate, takenTime } from './format'
 import { TOO_LARGE, canSave, saveOriginal } from './original'
 import { hold, isLive, motionAddress, planFor } from './motion'
@@ -119,6 +119,9 @@ export default function Viewer({ id, list, lib, me, onOpen, onClose, onChanged }
       if ('device' in r) toast(`Showing on ${r.device.name}`, 'success')
     } catch (e) { toast(why(e), 'error') }
   }
+  // A host that says what it can do is offered only that; one too old to say keeps the cast button and the way into the app.
+  const able = can()
+  const shareIt = () => share(id).catch((e) => toast(why(e), 'error'))
   const onKey = (e: React.KeyboardEvent) => {
     if ((e.target as HTMLElement).closest('.wp-dialog, .wp-info, input, select, textarea')) return
     const onStage = e.target === stage.current
@@ -220,8 +223,9 @@ export default function Viewer({ id, list, lib, me, onOpen, onClose, onChanged }
           title="Live photo: hold the picture or this button to play it">Live</button>}
         {me.canPost && <button className="ibtn" onClick={() => setAlbum(true)} aria-label="Add to album" title="Add to album"><IconPlus /></button>}
         {kind === 'photo' && d && <button className="ibtn" disabled={saving} onClick={() => void save()} aria-label="Save original" title={canSave(d.sizeBytes) ? 'Save original' : 'Save original: ' + TOO_LARGE}><IconDownload /></button>}
-        <button className="ibtn" onClick={() => void cast()} aria-label="Show on another device" title="Show on another device"><IconCast /></button>
-        <button className="ibtn" onClick={() => void host().navigate({ page: 'detail', params: { item: id } })} aria-label="Open in the app, to share it" title="Open in the app, to share it"><IconExternal /></button>
+        {able?.cast !== false && <button className="ibtn" onClick={() => void cast()} aria-label="Show on another device" title="Show on another device"><IconCast /></button>}
+        {able?.share && <button className="ibtn" onClick={() => void shareIt()} aria-label="Share" title="Share"><IconExternal /></button>}
+        {!able && <button className="ibtn" onClick={() => void host().navigate({ page: 'detail', params: { item: id } })} aria-label="Open in the app, to share it" title="Open in the app, to share it"><IconExternal /></button>}
         <select className="select sm" value={slide} aria-label="Slideshow" onChange={(e) => setSlide(Number(e.target.value))}>
           <option value={0}>Slideshow</option>
           {SLIDE_SECONDS.map((s) => <option key={s} value={s}>{s} s per picture</option>)}

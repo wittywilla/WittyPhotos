@@ -24,6 +24,12 @@ export const host = (): Host => {
 
 type Query = Record<string, string | number | boolean>
 
+/** What the host says it can do with a picture, in `hello`. Undefined for a host too old to say. */
+export const can = (): { cast?: boolean; share?: boolean } | undefined => (host().hello as { can?: { cast?: boolean; share?: boolean } } | undefined)?.can
+
+/** The host's own way of sharing an item. Only for a host whose `hello` says it can share. */
+export const share = (item: string): Promise<unknown> => (host() as unknown as { share(what: { item: string }): Promise<unknown> }).share({ item })
+
 /** Calls one of WittyPhotos' own routes by its operation id. */
 export const call = <T = unknown>(operation: string, o: { path?: Record<string, string | number>; query?: Query; body?: unknown } = {}): Promise<T> =>
   host().call(operation, o) as Promise<T>
