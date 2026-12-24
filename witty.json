@@ -12,6 +12,7 @@
   "server": ">=0.10.0-alpha <0.11.0",
   "summary": "Photo libraries: what a photo says about itself (RAW files too), albums, and the map.",
   "description": "docs/description.md",
+  "icon": "icon.svg",
   "categories": [
     "photos"
   ],
