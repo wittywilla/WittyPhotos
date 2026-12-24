@@ -5,10 +5,10 @@
 //! never shows anyone a picture they couldn't open in the library.
 
 use crate::model::Fail;
-use crate::scan::{self, CxFiles};
-use crate::store::Db;
 use crate::pages::ScanState;
 use crate::photos::{Builder, Catalogue, Entry, entry_of};
+use crate::scan::{self, CxFiles};
+use crate::store::Db;
 use serde_json::Value;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::future::Future;

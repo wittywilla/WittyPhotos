@@ -14,8 +14,8 @@ use witty::{
     module::{Describe, Described, Identified, Identify},
     web::{Body, HeaderMap, header},
 };
-use witty_photo_meta::describe::{fields, stem};
 use witty_photo_meta::clock::clock_seconds;
+use witty_photo_meta::describe::{fields, stem};
 use witty_photo_meta::when;
 use witty_photo_meta::{HEAD_LIMIT, MAX_PREVIEW, RAW_HEAD_LIMIT, dimensions, is_jpeg, is_raw, parse, plan_preview};
 

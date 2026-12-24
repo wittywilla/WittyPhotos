@@ -1673,20 +1673,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "required": [
-                    "why"
-                  ],
-                  "properties": {
-                    "why": {
-                      "type": "string",
-                      "enum": [
-                        "making",
-                        "unreadable",
-                        "none"
-                      ]
-                    }
-                  }
+                  "$ref": "#/components/schemas/PictureState"
                 }
               }
             }
@@ -1939,6 +1926,22 @@
   },
   "components": {
     "schemas": {
+    "PictureState": {
+      "type": "object",
+      "required": [
+        "why"
+      ],
+      "properties": {
+        "why": {
+          "type": "string",
+          "enum": [
+            "making",
+            "unreadable",
+            "none"
+          ]
+        }
+      }
+    },
       "KeptTaken": {"type": "object", "properties": {"taken": {"type": "integer"}}},
       "Kept": {"type": "object", "required": ["items"], "properties": {"items": {"type": "object", "description": "By item id: `favourite` and `albums` (docs/DATA.md)."}}},
       "Album": {

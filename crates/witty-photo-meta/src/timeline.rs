@@ -301,13 +301,21 @@ impl Builder {
             (Some(a), Some(o)) => (a as f32, o as f32, PLACED),
             _ => (0.0, 0.0, 0),
         };
-        self.pics.push(Slim { id, len, taken: e.taken, folder, lat, lon, flags: placed
+        self.pics.push(Slim {
+            id,
+            len,
+            taken: e.taken,
+            folder,
+            lat,
+            lon,
+            flags: placed
                 | if e.video { VIDEO } else { 0 }
                 | match e.precision {
                     Precision::Year => YEAR_ONLY,
                     Precision::Month => MONTH_ONLY,
                     Precision::Day => 0,
-                } });
+                },
+        });
     }
 
     /// The library, newest first. A picture with no date comes last.

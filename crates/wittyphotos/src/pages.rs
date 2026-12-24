@@ -8,12 +8,12 @@
 use crate::albums::{Albums, host_id, read_json};
 use crate::host::Hosting;
 use crate::model::{Fail, Who};
-use crate::photos::{Entry, BBox, Bounds, Catalogue, Detail, Filter, FolderRow, Group, MOST_PER_PAGE, Photo, Recent, words};
+use crate::photos::{BBox, Bounds, Catalogue, Detail, Entry, Filter, FolderRow, Group, MOST_PER_PAGE, Photo, Recent, words};
 use crate::store::Db;
 use serde::{Deserialize, Serialize};
-use std::time::Instant;
 use std::collections::HashSet;
 use std::sync::Arc;
+use std::time::Instant;
 
 /// What the page asks about a library: which of its pictures, as the words of the query say them.
 #[derive(Debug, Default, Clone)]

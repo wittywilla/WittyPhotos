@@ -34,9 +34,10 @@ impl Precision {
 /// The date a picture's own bytes give, as `2019-07-04T15:30:00`: its EXIF, else its XMP, else a
 /// video's creation time. `tail` is the end of a video, where its time may be; else empty.
 pub fn in_bytes(head: &[u8], tail: &[u8]) -> Option<String> {
-    let exif = crate::parse(head).ok().and_then(|i| i.taken).map(|t| {
-        format!("{:04}-{:02}-{:02}T{:02}:{:02}:{:02}", t.year, t.month, t.day, t.hour, t.minute, t.second)
-    });
+    let exif = crate::parse(head)
+        .ok()
+        .and_then(|i| i.taken)
+        .map(|t| format!("{:04}-{:02}-{:02}T{:02}:{:02}:{:02}", t.year, t.month, t.day, t.hour, t.minute, t.second));
     exif.filter(|c| real(c)).or_else(|| in_xmp(head)).or_else(|| in_video(head, tail))
 }
 

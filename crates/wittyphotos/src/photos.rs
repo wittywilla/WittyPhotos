@@ -39,10 +39,8 @@ pub fn entry_of(item: &Item) -> Option<Entry> {
     let said = clock_seconds(&text(item, "taken")).or_else(|| number(item, "takenUnix").map(|n| n as i64));
     let inside = said.is_some();
     // The day the server added it is no date of the picture's.
-    let (taken, precision) = said.map_or_else(
-        || when::outside(file_name, folder, file.and_then(|f| f.modified).map(|t| t.as_second())),
-        |t| (t, Precision::Day),
-    );
+    let (taken, precision) = said
+        .map_or_else(|| when::outside(file_name, folder, file.and_then(|f| f.modified).map(|t| t.as_second())), |t| (t, Precision::Day));
     let (lat, lon) = match (number(item, "latitude"), number(item, "longitude")) {
         (Some(a), Some(o)) if a.abs() <= 90.0 && o.abs() <= 180.0 => (Some(a), Some(o)),
         _ => (None, None),
