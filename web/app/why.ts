@@ -3,6 +3,8 @@
 // Why a picture isn't there, in plain words.
 import * as api from './api'
 
+export const CANT = 'This picture can’t be shown here.'
+
 export const WHY = {
   making: 'Still being made',
   unreadable: 'This file can’t be read',
@@ -10,6 +12,11 @@ export const WHY = {
   denied: 'You’re not allowed to see this',
   silent: 'The server didn’t answer',
 }
+
+// A picture the server may still get is asked for again after these waits, then only when the page
+// is looked at again.
+export const LATER = [15_000, 60_000, 300_000]
+export const mayCome = (why: string) => why === WHY.making || why === WHY.none || why === WHY.silent
 
 const refused = (e: unknown) => [401, 403, 404].includes((e as { problem?: { status?: number } })?.problem?.status ?? 0)
 

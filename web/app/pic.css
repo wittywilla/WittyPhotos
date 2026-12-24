@@ -5,9 +5,13 @@
   .wp-grid:not(.small)::after { display: none; }
   .wp-cell { --row: 110px !important; }
   .wp-cell > .wp-tile { height: auto; aspect-ratio: var(--ar); max-height: 70vh; }
+  .wp-tile .wp-noimg small { display: none; }
 }
 .wp-cell > .wp-tile { flex: 1 1 auto; min-width: 0; }
 .wp-retry { position: absolute; z-index: 2; left: 50%; bottom: 6px; transform: translateX(-50%); white-space: nowrap; }
 .wp-tile .wp-noimg { align-content: center; padding-bottom: 40px; overflow: hidden; }
 .wp-tile .wp-noimg small { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
 .wp-why { font-weight: 600; }
+/* In the viewer, on its black, with the way to the file under the words. */
+.wp-stage .wp-noimg { align-content: center; color: var(--on-image); font-size: var(--text-md, 1rem); gap: 10px; padding-inline: 56px; }
+.wp-stage .wp-noimg .btn { justify-self: center; }

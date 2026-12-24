@@ -204,7 +204,9 @@ export default function Viewer({ id, list, lib, me, onOpen, onClose, onChanged }
         {kind === 'photo' && (
           <div className="wp-img-wrap" data-dir={dir} style={{ transform: `translate(${pan.x}px, ${pan.y}px) scale(${zoom})` }}>
             {/* A sharp preview first, then the full picture. */}
-            <Pic id={id} width={widths.preview} className="wp-img under" near={0} style={{ visibility: loadedFull ? 'hidden' : 'visible' }} />
+            <Pic id={id} width={widths.preview} className="wp-img under" near={0} style={{ visibility: loadedFull ? 'hidden' : 'visible' }}>
+              {d && <button type="button" className="btn primary" disabled={saving} onClick={() => void save()}>Save original</button>}
+            </Pic>
             <FullPicture id={id} width={widths.full} alt={title || ''} onLoad={() => setLoadedFull(true)} />
             {plan === 'inline' && moving && clip && <video className="wp-img wp-motion" src={clip} autoPlay muted loop playsInline aria-hidden="true"
               onError={() => { if (!clipTried.current) { clipTried.current = true; void askClip(() => true) } }} />}
@@ -254,13 +256,13 @@ function FullPicture({ id, width, alt, onLoad }: { id: string; width: number; al
       if (!live) return
       const img = new Image()
       img.onload = () => { if (live) { setSrc(u); } }
-      img.onerror = () => { if (live) setSrc(u) } // the page's own img then tries again once
+      img.onerror = () => { if (live && !tried.current) { tried.current = true; void pics.url(id, width, 'poster', true).then((again) => { if (live) setSrc(again) }).catch(() => {}) } }
       img.src = u
     }).catch(() => {})
     return () => { live = false }
   }, [id, width])
   return src ? <img className="wp-img" src={src} alt={alt} draggable={false} onLoad={onLoad}
-    onError={() => { if (!tried.current) { tried.current = true; void pics.url(id, width, 'poster', true).then(setSrc).catch(() => {}) } }} /> : null
+    onError={() => { if (tried.current) return setSrc(''); tried.current = true; void pics.url(id, width, 'poster', true).then(setSrc).catch(() => {}) }} /> : null
 }
 
 /** What the picture says about itself, as a list. */

@@ -3,18 +3,19 @@
 // A picture of the server, by its number. Its address comes from the host (witty.image), only once
 // the picture is near the screen, and is asked for again once if it has run out. A RAW file has
 // the JPEG inside it; the server's picture route shows it through WittyPhotos' own /preview.
-import { useEffect, useRef, useState, type CSSProperties } from 'react'
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { host } from './bridge'
 import { pictures } from './photoUrls'
 import { whenNear } from './visible'
 import { IconImage } from './ui'
-import { whyNot } from './why'
+import { CANT, LATER, mayCome, whyNot } from './why'
 import './pic.css'
 
 export const pics = pictures(() => host())
 
-export function Pic({ id, width, kind = 'thumbnail', alt = '', className, style, near = 600, label, turn = 0, onFailed }: {
+export function Pic({ id, width, kind = 'thumbnail', alt = '', className, style, near = 600, label, turn = 0, onFailed, children }: {
   id: string; width: number; kind?: 'poster' | 'thumbnail'; alt?: string; className?: string; style?: CSSProperties; near?: number; label?: string; turn?: number; onFailed?: (failed: boolean) => void
+  children?: ReactNode // offered beside the words when the picture can't be shown
 }) {
   const box = useRef<HTMLSpanElement | null>(null)
   const [src, setSrc] = useState('')
@@ -42,6 +43,23 @@ export function Pic({ id, width, kind = 'thumbnail', alt = '', className, style,
     pics.url(id, width, kind, turn > 0).then((u) => { if (live) setSrc(u) }).catch((e) => { if (live) fail(e) })
     return () => { live = false }
   }, [seen, id, width, kind, turn]) // eslint-disable-line react-hooks/exhaustive-deps
+  // The server may have the picture later: it then takes the words' place, with nothing reloaded.
+  useEffect(() => {
+    if (!mayCome(failed)) return
+    let live = true, n = 0, timer: ReturnType<typeof setTimeout> | undefined
+    const look = () => {
+      void pics.url(id, width, kind, true).then((u) => {
+        const img = new Image()
+        img.onload = () => { if (live) { tries.current = 0; setShown(false); setSrc(u); setFailed('') } }
+        img.src = u
+      }).catch(() => {})
+    }
+    const wait = () => { if (n < LATER.length) timer = setTimeout(() => { look(); wait() }, LATER[n++]) }
+    const back = () => { if (document.visibilityState === 'visible') look() }
+    wait()
+    document.addEventListener('visibilitychange', back)
+    return () => { live = false; clearTimeout(timer); document.removeEventListener('visibilitychange', back) }
+  }, [failed, id, width, kind])
   // One new address for one that may have run out; after that the tile says why, and waits to be asked.
   const again = () => {
     if (tries.current++ === 0) pics.url(id, width, kind, true).then(setSrc).catch(fail)
@@ -49,7 +67,7 @@ export function Pic({ id, width, kind = 'thumbnail', alt = '', className, style,
   }
   return (
     <span className="wp-pic" ref={box} style={style}>
-      {failed ? <span className="wp-noimg"><IconImage /><span className="wp-why">{failed}</span>{label && <small>{label}</small>}</span>
+      {failed ? <span className="wp-noimg"><IconImage /><span className="wp-why">{CANT}</span><span>{failed}</span>{label && <small>{label}</small>}{children}</span>
         : src && <img className={(className ? className + ' ' : '') + 'wp-fade' + (shown ? ' in' : '')} src={src} alt={alt} decoding="async" draggable={false} onLoad={() => setShown(true)} onError={again} />}
     </span>
   )
