@@ -197,14 +197,14 @@ export default function Viewer({ id, list, next: after, before, total, lib, me, 
         {err && <div className="wp-msg" role="alert">{err}</div>}
         {kind === 'video' && (
           <div className="wp-video">
-            <Pic id={id} width={widths.preview} className="wp-img" near={0} />
+            <Pic id={id} width={widths.preview} className="wp-img" near={0} full />
             <button className="btn primary wp-playbtn" onClick={() => void host().play({ item: id })}><IconPlay size={20} /> Play</button>
           </div>
         )}
         {kind === 'photo' && (
           <div className="wp-img-wrap" data-dir={dir} style={{ transform: `translate(${pan.x}px, ${pan.y}px) scale(${zoom})` }}>
             {/* A sharp preview first, then the full picture. */}
-            <Pic id={id} width={widths.preview} className="wp-img under" near={0} style={{ visibility: loadedFull ? 'hidden' : 'visible' }}>
+            <Pic id={id} width={widths.preview} className="wp-img under" near={0} full style={{ visibility: loadedFull ? 'hidden' : 'visible' }}>
               {d && <button type="button" className="btn primary" disabled={saving} onClick={() => void save()}>Save original</button>}
             </Pic>
             <FullPicture id={id} width={widths.full} alt={title || ''} onLoad={() => setLoadedFull(true)} />

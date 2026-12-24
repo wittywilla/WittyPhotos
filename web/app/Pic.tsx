@@ -8,13 +8,13 @@ import { host } from './bridge'
 import { pictures } from './photoUrls'
 import { whenNear } from './visible'
 import { IconImage } from './ui'
-import { CANT, LATER, mayCome, whyNot } from './why'
+import { CANT, LATER, mayCome, onTile, whyNot } from './why'
 import './pic.css'
 
 export const pics = pictures(() => host())
 
-export function Pic({ id, width, kind = 'thumbnail', alt = '', className, style, near = 600, label, turn = 0, onFailed, children }: {
-  id: string; width: number; kind?: 'poster' | 'thumbnail'; alt?: string; className?: string; style?: CSSProperties; near?: number; label?: string; turn?: number; onFailed?: (failed: boolean) => void
+export function Pic({ id, width, kind = 'thumbnail', alt = '', className, style, near = 600, full = false, turn = 0, onFailed, children }: {
+  id: string; width: number; kind?: 'poster' | 'thumbnail'; alt?: string; className?: string; style?: CSSProperties; near?: number; full?: boolean; turn?: number; onFailed?: (failed: boolean) => void
   children?: ReactNode // offered beside the words when the picture can't be shown
 }) {
   const box = useRef<HTMLSpanElement | null>(null)
@@ -67,7 +67,7 @@ export function Pic({ id, width, kind = 'thumbnail', alt = '', className, style,
   }
   return (
     <span className="wp-pic" ref={box} style={style}>
-      {failed ? <span className="wp-noimg"><IconImage /><span className="wp-why">{CANT}</span><span>{failed}</span>{label && <small>{label}</small>}{children}</span>
+      {failed ? <span className="wp-noimg"><IconImage />{full ? <><span className="wp-why">{CANT}</span><span>{failed}</span>{children}</> : <span className="wp-why">{onTile(failed)}</span>}</span>
         : src && <img className={(className ? className + ' ' : '') + 'wp-fade' + (shown ? ' in' : '')} src={src} alt={alt} decoding="async" draggable={false} onLoad={() => setShown(true)} onError={again} />}
     </span>
   )

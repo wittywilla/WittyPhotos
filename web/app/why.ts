@@ -16,6 +16,9 @@ export const WHY = {
 // A picture the server may still get is asked for again after these waits, then only when the page
 // is looked at again.
 export const LATER = [15_000, 60_000, 300_000]
+/** The one line a tile has room for; the reason is said in the opened picture. */
+export const onTile = (why: string) => (why === WHY.making || why === WHY.none ? 'No picture yet' : 'This picture can’t be shown here')
+
 export const mayCome = (why: string) => why === WHY.making || why === WHY.none || why === WHY.silent
 
 const refused = (e: unknown) => [401, 403, 404].includes((e as { problem?: { status?: number } })?.problem?.status ?? 0)

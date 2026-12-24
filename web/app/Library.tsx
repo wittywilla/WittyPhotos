@@ -125,7 +125,7 @@ export default function Library({ lib, libs, me, onPick }: { lib: api.Library; l
         <div className="wp-head-end">
           {searchBox && (
             <span className="wp-searchbox">
-              <input className="input wp-search" type="search" placeholder="Search names, folders, cameras" aria-label="Search this library" key={`${tab}|${search}`} defaultValue={search} maxLength={200} enterKeyHint="search"
+              <input className="input wp-search" type="search" placeholder="Search photos" aria-label="Search this library" key={`${tab}|${search}`} defaultValue={search} maxLength={200} enterKeyHint="search"
                 onKeyDown={(e) => { if (e.key === 'Enter') find(e.currentTarget.value); else if (e.key === 'Escape' && search) { e.preventDefault(); find('') } }}
                 onChange={(e) => { if (search && !e.target.value) find('') }} />
               <i aria-hidden="true" />
@@ -322,7 +322,7 @@ function Tile({ p, open, selecting, on, toggle, longPress }: { p: api.Photo; ope
       aria-label={`${p.kind === 'video' ? 'Video' : 'Picture'} ${p.title}, ${takenDate(p.takenAt, p.datePrecision)}${p.raw ? ', RAW' : ''}${p.favorite ? ', favourite' : ''}`}
       onPointerDown={down} onPointerUp={cancel} onPointerLeave={cancel} onPointerCancel={cancel} onContextMenu={(e) => { if (longPress && !selecting) e.preventDefault() }}
       onClick={(e) => { if (pressed.current) { pressed.current = false; return } if (selecting) toggle(p.id, e.shiftKey); else open(p.id) }}>
-      <Pic id={p.id} width={tileWidth(a, ROW_HEIGHT, window.devicePixelRatio)} label={p.title} turn={turn} onFailed={setFailed} />
+      <Pic id={p.id} width={tileWidth(a, ROW_HEIGHT, window.devicePixelRatio)} turn={turn} onFailed={setFailed} />
       {p.kind === 'video' && <span className="wp-badge"><IconPlay size={14} /></span>}
       {p.raw && <span className="wp-badge corner">RAW</span>}
       {p.favorite && <span className="wp-fav" aria-hidden="true">♥</span>}
