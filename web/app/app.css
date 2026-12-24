@@ -145,6 +145,14 @@ html:not(.tv-mode) .wp-searchbox { flex: 0 1 auto; width: clamp(150px, 18vw, 300
 .wp-info dl { margin: 0; display: grid; gap: 10px; }
 .wp-info dt { font-size: var(--text-xs); color: rgb(255 255 255 / .6); }
 .wp-info dd { margin: 0; word-break: break-word; }
+/* A phone: the buttons lie over the picture's top. The app's own bar covers the foot of the window, and the view
+   can't tell how much of its frame that is. */
+@media (max-width: 599px) {
+  .wp-viewer { grid-template-rows: auto 1fr; }
+  .wp-viewer > .wp-v-bar { grid-row: 1; }
+  .wp-viewer > .wp-stage { grid-row: 2; }
+  .wp-viewer .wp-info { bottom: 0; padding-bottom: 80px; }
+}
 
 .wp-sub { display: flex; align-items: center; gap: 12px; margin: 4px 0 16px; flex-wrap: wrap; }
 .wp-sub h2 { margin: 0; font-size: var(--text-xl); }
