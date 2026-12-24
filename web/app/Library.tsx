@@ -8,7 +8,7 @@ import * as api from './api'
 import { AddToAlbum, AlbumHeader, AlbumsTab, Cover, RemoveFromAlbum } from './Albums'
 import { TABS, paramsOf, placeOf, samePlace, scanWords, START, type Place, type Tab } from './address'
 import { why, host } from './bridge'
-import { aspect, dayKey, monthName, takenDate, yearRail } from './format'
+import { aspect, dayKey, monthName, takenDate, thinYears, yearRail } from './format'
 import { Pic } from './Pic'
 import { NAV_KEYS, move, type Key } from './gridnav'
 import { flip, range, said } from './selection'
@@ -111,6 +111,8 @@ export default function Library({ lib, libs, me, onPick }: { lib: api.Library; l
     () => ({ favorites: tab === 'favorites' || undefined, album: albumId ?? undefined, folder: folder ?? undefined, search: search || undefined }),
     [tab, albumId, folder, search],
   )
+  const moreRef = useMore()
+  const narrow = useNarrow()
   const showGrid = tab === 'timeline' || tab === 'favorites' || albumId !== null || folder !== null
   const searchBox = showGrid && albumId === null && folder === null
   return (
@@ -119,13 +121,13 @@ export default function Library({ lib, libs, me, onPick }: { lib: api.Library; l
         {libs.length > 1
           ? <select className="select wp-libpick" aria-label="Library" value={lib.id} onChange={(e) => pick(e.target.value)}>{libs.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}</select>
           : <h1>{lib.name}</h1>}
-        <div className="seg wp-tabs" role="tablist" aria-label="View" onKeyDown={tabKeys}>
+        <div ref={moreRef} className="seg wp-tabs" role="tablist" aria-label="View" onKeyDown={tabKeys}>
           {TABS.map(([k, l]) => <button key={k} role="tab" id={`wp-tab-${k}`} aria-controls="wp-panel" tabIndex={tab === k ? 0 : -1} aria-selected={tab === k} className={tab === k ? 'active' : ''} onClick={() => setTab(k)}>{l}</button>)}
         </div>
         <div className="wp-head-end">
           {searchBox && (
             <span className="wp-searchbox">
-              <input className="input wp-search" type="search" placeholder="Search photos" aria-label="Search this library" key={`${tab}|${search}`} defaultValue={search} maxLength={200} enterKeyHint="search"
+              <input className="input wp-search" type="search" placeholder={narrow ? 'Search' : 'Search photos'} aria-label="Search this library" key={`${tab}|${search}`} defaultValue={search} maxLength={200} enterKeyHint="search"
                 onKeyDown={(e) => { if (e.key === 'Enter') find(e.currentTarget.value); else if (e.key === 'Escape' && search) { e.preventDefault(); find('') } }}
                 onChange={(e) => { if (search && !e.target.value) find('') }} />
               <i aria-hidden="true" />
@@ -252,13 +254,60 @@ function Timeline({ lib, filter, open, selecting, selected, toggle, pickMany, lo
       <div className="wp-months" onKeyDown={gridKeys}>
         {months.map((m) => <MonthSection key={m.ym} month={m} photos={loaded[m.ym]} load={load} open={open} selecting={selecting} selected={selected} toggle={toggle} pickMany={pickMany} longPress={longPress} />)}
       </div>
-      {rail.length > 1 && (
-        <nav className="wp-rail" aria-label="Jump to a year">
-          {rail.map(([y, ym]) => <button key={y} onClick={() => document.getElementById(`gm-${ym}`)?.scrollIntoView({ behavior: 'smooth' })}>{y}</button>)}
-        </nav>
-      )}
+      {rail.length > 1 && <YearRail rail={rail} />}
     </div>
   )
+}
+
+// The years, thinned so that they never run past the view's foot.
+function YearRail({ rail }: { rail: [number, number][] }) {
+  const ref = useRef<HTMLElement | null>(null)
+  const [room, setRoom] = useState(rail.length)
+  useEffect(() => {
+    const measure = () => {
+      const nav = ref.current, one = nav?.querySelector('button')?.getBoundingClientRect().height
+      if (nav && one) setRoom(Math.floor((window.innerHeight - Math.max(0, nav.getBoundingClientRect().top) - 4) / (one + 3)))
+    }
+    measure()
+    window.addEventListener('resize', measure)
+    window.addEventListener('scroll', measure, { capture: true, passive: true })
+    return () => { window.removeEventListener('resize', measure); window.removeEventListener('scroll', measure, { capture: true }) }
+  }, [rail])
+  return (
+    <nav className="wp-rail" aria-label="Jump to a year" ref={ref}>
+      {thinYears(rail, room).map(([y, ym]) => <button key={y} onClick={() => document.getElementById(`gm-${ym}`)?.scrollIntoView({ behavior: 'smooth' })}>{y}</button>)}
+    </nav>
+  )
+}
+
+/** Marks a row that scrolls sideways with where there is more of it: 'start', 'end', 'both' or nothing. */
+function useMore() {
+  const [el, setEl] = useState<HTMLElement | null>(null)
+  useEffect(() => {
+    if (!el) return
+    const mark = () => {
+      const at = Math.abs(el.scrollLeft), start = at > 1, end = at + el.clientWidth < el.scrollWidth - 1
+      if (start || end) el.dataset.more = start && end ? 'both' : start ? 'start' : 'end'
+      else delete el.dataset.more
+    }
+    mark()
+    const size = new ResizeObserver(mark)
+    size.observe(el)
+    el.addEventListener('scroll', mark, { passive: true })
+    return () => { size.disconnect(); el.removeEventListener('scroll', mark) }
+  }, [el])
+  return setEl
+}
+
+/** Whether the view is narrower than 600 px. */
+function useNarrow() {
+  const [narrow, setNarrow] = useState(() => window.matchMedia('(max-width: 599px)').matches)
+  useEffect(() => {
+    const q = window.matchMedia('(max-width: 599px)'), heard = () => setNarrow(q.matches)
+    q.addEventListener('change', heard)
+    return () => q.removeEventListener('change', heard)
+  }, [])
+  return narrow
 }
 
 function MonthSection({ month, photos, load, open, selecting, selected, toggle, pickMany, longPress }: Choosing & {

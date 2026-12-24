@@ -12,7 +12,7 @@
   --fg: var(--text); --fg-2: var(--text-muted); --fg-3: var(--text-muted);
   --accent-fg: var(--on-accent); --accent-text: color-mix(in srgb, var(--accent) 65%, var(--text));
   --on-image: #fff; --scrim: rgb(0 0 0 / .55);
-  --r-xs: 4px; --r-sm: 6px; --r-md: var(--radius, 8px); --r-lg: var(--radius, 8px);
+  --r-xs: calc(var(--radius, 8px) * .5); --r-sm: calc(var(--radius, 8px) * .75); --r-md: var(--radius, 8px); --r-lg: var(--radius, 8px);
   --r-control: var(--control-radius, var(--radius, 8px));
   --text-2xs: 11px; --text-xs: 12px; --text-sm: 13px; --text-md: 15px; --text-lg: 17px; --text-xl: 20px;
 }
@@ -44,7 +44,12 @@ h1, h2, h3 { margin: 0; }
 .select.sm option { color: #000; }
 .seg { display: inline-flex; flex-wrap: wrap; gap: 2px; padding: 3px; background: var(--bg-2); border-radius: var(--r-control); }
 .seg button { border: 0; background: transparent; padding: 6px 12px; border-radius: var(--r-control); }
-.seg button.active { background: var(--bg-4); font-weight: 600; }
+.seg button.active { background: color-mix(in srgb, var(--accent) 18%, var(--surface)); color: var(--text); font-weight: 600; box-shadow: inset 0 -2px 0 var(--accent-text); }
+/* The tabs' row fades where there is more of it to scroll to. */
+.wp-tabs[data-more] { --fade-from: transparent; --fade-to: transparent; mask-image: linear-gradient(to right, var(--fade-from), #000 24px, #000 calc(100% - 24px), var(--fade-to)); }
+.wp-tabs[data-more='end'] { --fade-from: #000; }
+.wp-tabs[data-more='start'] { --fade-to: #000; }
+[dir='rtl'] .wp-tabs[data-more] { mask-image: linear-gradient(to left, var(--fade-from), #000 24px, #000 calc(100% - 24px), var(--fade-to)); }
 
 /* The app's page has its margins already: the view takes its full width. */
 .wp-lib { padding: 0 0 40px; }
@@ -151,7 +156,7 @@ html:not(.tv-mode) .wp-searchbox { flex: 0 1 auto; width: clamp(150px, 18vw, 300
 .wp-timeline { display: flex; gap: 12px; align-items: flex-start; }
 .wp-months { flex: 1; min-width: 0; }
 .wp-month { margin-bottom: 26px; content-visibility: auto; contain-intrinsic-size: auto 800px; }
-.wp-month-h { display: flex; align-items: baseline; gap: 10px; margin: 0 0 8px; font-size: var(--text-xl); font-weight: 700; }
+.wp-month-h { font-family: var(--heading-font, inherit); display: flex; align-items: baseline; gap: 10px; margin: 0 0 8px; font-size: var(--text-xl); font-weight: 700; }
 .wp-month-h .muted { font-size: var(--text-sm); font-weight: 500; }
 .wp-month-btn { background: none; border: 0; padding: 2px 0; color: inherit; font: inherit; cursor: default; border-radius: var(--r-xs); }
 @media (pointer: coarse) { .wp-month-btn { display: inline-flex; align-items: center; min-height: 44px; } }
@@ -264,6 +269,10 @@ html:not(.tv-mode) .wp-searchbox { flex: 0 1 auto; width: clamp(150px, 18vw, 300
 /* A television: everything half as large again, and a ring that shows from the sofa. Screen heights
    are divided by the same, so what is sized by them still fits. */
 html.tv-mode { zoom: 1.5; }
+/* Nothing under 22 px of a 1080 screen: dates and years 25, tabs and buttons 29 (each drawn half as large again). */
+html.tv-mode { --text-2xs: 15px; --text-xs: 15px; --text-sm: 15px; --text-md: 17px; --text-lg: 19.5px; --text-xl: 21px; }
+html.tv-mode .seg button, html.tv-mode .btn, html.tv-mode .btn.sm, html.tv-mode .input, html.tv-mode .select, html.tv-mode .select.sm { font-size: 19.5px; }
+html.tv-mode .wp-day h3, html.tv-mode .wp-rail button, html.tv-mode .wp-month-h .muted { font-size: 17px; }
 /* Read from across the room: the theme's focus colour between two dark lines, so it shows on a
    button, on the map and on a picture. */
 html.tv-mode { --ring: var(--focus); --ring-edge: var(--surface); }

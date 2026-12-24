@@ -49,3 +49,12 @@ export function yearRail(months: { ym: number }[]): [number, number][] {
   }
   return [...years.entries()]
 }
+
+/** The years of the rail that fit in `room` lines: all of them, else every second, fifth, tenth ... year; the first and last always. */
+export function thinYears(rail: [number, number][], room: number): [number, number][] {
+  for (const step of [1, 2, 5, 10, 20, 50]) {
+    const some = rail.filter(([y], i) => i === 0 || i === rail.length - 1 || y % step === 0)
+    if (some.length <= room) return some
+  }
+  return rail.length > 1 ? [rail[0], rail[rail.length - 1]] : rail
+}
