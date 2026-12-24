@@ -81,3 +81,8 @@ test('places are named by their coordinates', () => {
   assert.equal(placeName(-33.8688, 151.2093), '33.87° S, 151.2° E')
   assert.equal(placeName(21.3, -157.8 - 360), '21.30° N, 157.8° W')
 })
+
+test('a fitted box stays clear of the map buttons on a narrow screen', () => {
+  const s = { w: 354, h: 574 }, v = fitView({ south: 48, west: 2, north: 53, east: 5 }, s)
+  assert.ok(toScreen(v, s, mercX(5), mercY(53)).left <= s.w - 130)
+})

@@ -125,9 +125,11 @@ export default function Viewer({ id, list, lib, me, onOpen, onClose, onChanged }
   const onKey = (e: React.KeyboardEvent) => {
     if ((e.target as HTMLElement).closest('.wp-dialog, .wp-info, input, select, textarea')) return
     const onStage = e.target === stage.current
+    // On a television the arrows go from button to button; on the picture they step.
+    const steps = onStage || (zoom === 1 && !document.documentElement.classList.contains('tv-mode'))
     switch (e.key) {
-      case 'ArrowLeft': if (onStage || zoom === 1) { e.preventDefault(); if (zoom > 1) panBy(80, 0); else if (prev) onOpen(prev.id) } break
-      case 'ArrowRight': if (onStage || zoom === 1) { e.preventDefault(); if (zoom > 1) panBy(-80, 0); else if (next) onOpen(next.id) } break
+      case 'ArrowLeft': if (steps) { e.preventDefault(); if (zoom > 1) panBy(80, 0); else if (prev) onOpen(prev.id) } break
+      case 'ArrowRight': if (steps) { e.preventDefault(); if (zoom > 1) panBy(-80, 0); else if (next) onOpen(next.id) } break
       case 'ArrowUp': if (onStage && zoom > 1) { e.preventDefault(); panBy(0, 80) } break
       case 'ArrowDown':
         if (onStage) {

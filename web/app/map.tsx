@@ -31,4 +31,4 @@ function MapPage({ lib, me }: { lib: api.Library; me: api.Me }) {
   )
 }
 
-void boot((lib, _libs, me) => <MapPage lib={lib} me={me} />)
+void boot((lib, _libs, me) => <MapPage lib={lib} me={me} />, { tv: true })

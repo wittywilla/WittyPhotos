@@ -8,7 +8,7 @@
   "scripts": {
     "build": "node scripts/build.mjs",
     "pretest": "npm run build",
-    "test": "node --experimental-strip-types --test scripts/test-web.mjs web/app/mapMath.test.mjs web/app/photoUrls.test.mjs web/app/format.test.mjs web/app/slideshow.test.mjs web/app/original.test.mjs web/app/sizes.test.mjs web/app/gridnav.test.mjs web/app/selection.test.mjs web/app/zoom.test.mjs web/app/address.test.mjs",
+    "test": "node --experimental-strip-types --test scripts/test-web.mjs web/app/mapMath.test.mjs web/app/photoUrls.test.mjs web/app/format.test.mjs web/app/slideshow.test.mjs web/app/original.test.mjs web/app/sizes.test.mjs web/app/gridnav.test.mjs web/app/selection.test.mjs web/app/zoom.test.mjs web/app/address.test.mjs web/app/tv.test.mjs",
     "browser": "node scripts/browser.mjs"
   },
   "repository": "github:wittywilla/WittyPhotos",

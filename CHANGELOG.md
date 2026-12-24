@@ -3,6 +3,11 @@
 What changed in WittyPhotos, newest first. What changed before it had a repository of its own is in the
 [WittyMediaServer changelog](https://github.com/wittywilla/WittyMediaServer/blob/master/CHANGELOG.md).
 
+## Unreleased
+
+- **The map on a television** is drawn larger and the remote's arrows move between the controls.
+- A downloaded picture without its place keeps only the parts that draw it.
+- The map leaves room for its buttons around the pictures.
 ## 0.8.0-alpha
 
 - **With no photo library, Photos says so**, and an administrator has a button to add one. An empty library offers an administrator its scan.

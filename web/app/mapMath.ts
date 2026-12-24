@@ -46,12 +46,17 @@ export function zoomAt(v: View, s: Size, px: number, py: number, dz: number): Vi
   return clampView({ x: wx - (px - s.w / 2) / b, y: wy - (py - s.h / 2) / b, z }, s)
 }
 
+// The map buttons' column and half a pin, in pixels.
+const BUTTONS = 140
+
 // The view that shows a box, with room around it.
 export function fitView(b: Box, s: Size, maxZoom = 14): View {
   const east = b.east < b.west ? b.east + 360 : b.east
   const x1 = mercX(b.west), x2 = mercX(east), y1 = mercY(b.north), y2 = mercY(b.south)
   const room = 0.8
-  const zx = Math.log2((s.w * room) / (TILE * Math.max(x2 - x1, 1e-9)))
+  // Sideways, pins also stay clear of the column of map buttons (the same on both sides, to keep the middle).
+  const wide = Math.min(s.w * room, Math.max(s.w - 2 * BUTTONS, s.w * 0.2))
+  const zx = Math.log2(wide / (TILE * Math.max(x2 - x1, 1e-9)))
   const zy = Math.log2((s.h * room) / (TILE * Math.max(y2 - y1, 1e-9)))
   return clampView({ x: (x1 + x2) / 2, y: (y1 + y2) / 2, z: Math.min(zx, zy, maxZoom) }, s)
 }

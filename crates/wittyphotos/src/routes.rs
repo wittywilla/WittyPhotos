@@ -378,16 +378,40 @@ async fn import_kept(witty::web::State(app): AppState, cx: Cx, body: Bytes) -> R
     done(do_import_kept(&a, &body).await)
 }
 
+/// An original for someone: as it is, or without where it was taken when they may not see places.
+pub async fn original_for(files: &impl scan::Files, item: &str, sees_places: bool) -> Result<scan::Original, Fail> {
+    let o = scan::original(files, item).await?;
+    if sees_places {
+        return Ok(o);
+    }
+    let bytes = scan::cleaned(o.len, o.body).await?;
+    Ok(scan::Original { len: bytes.len() as u64, body: bytes.into() })
+}
+
+/// What a photo's EXIF says, for someone.
+pub async fn exif_for(files: &impl scan::Files, item: &str, index: i64, sees_places: bool) -> Result<serde_json::Map<String, Value>, Fail> {
+    let mut fields = scan::exif(files, item, index).await?;
+    if !sees_places {
+        without_place(&mut fields);
+    }
+    Ok(fields)
+}
+
+/// A RAW file's preview for someone. It carries the camera's own notes, its place among them.
+pub async fn preview_for(files: &impl scan::Files, item: &str, index: i64, sees_places: bool) -> Result<scan::Preview, Fail> {
+    let p = scan::preview(files, item, index).await?;
+    if sees_places {
+        return Ok(p);
+    }
+    let bytes = scan::cleaned(p.len, p.body).await?;
+    Ok(scan::Preview { len: bytes.len() as u64, body: bytes.into() })
+}
+
 /// GET /photos/{id}/original: the picture's first file, as the library holds it, for the page to save.
 async fn get_original(cx: Cx, Path(id): Path<String>) -> Result<Response, Fail> {
     let who = who(&cx)?;
     let item = crate::albums::host_id(&id).ok_or_else(Fail::not_found)?;
-    let mut o = scan::original(&CxFiles { cx: &cx, as_module: false }, item).await?;
-    if !who.sees_places {
-        let bytes = scan::cleaned(o.len, o.body).await?;
-        o = scan::Original { len: bytes.len() as u64, body: bytes.into() };
-    }
-    Ok(original_response(o))
+    Ok(original_response(original_for(&CxFiles { cx: &cx, as_module: false }, item, who.sees_places).await?))
 }
 
 /// The bytes of an original, with the headers a download of it has.
@@ -423,23 +447,14 @@ fn file_of(q: &[(String, String)]) -> Result<(&str, i64), Fail> {
 async fn read_exif(cx: Cx, Query(q): Params) -> Result<Response, Fail> {
     let who = who(&cx)?;
     let (item, index) = file_of(&q)?;
-    let mut fields = scan::exif(&CxFiles { cx: &cx, as_module: false }, item, index).await?;
-    if !who.sees_places {
-        without_place(&mut fields);
-    }
-    Ok(reply(200, &fields))
+    Ok(reply(200, &exif_for(&CxFiles { cx: &cx, as_module: false }, item, index, who.sees_places).await?))
 }
 
 /// GET /preview?item=[&file=]: the JPEG a camera RAW file carries.
 async fn get_raw_preview(cx: Cx, Query(q): Params) -> Result<Response, Fail> {
     let who = who(&cx)?;
     let (item, index) = file_of(&q)?;
-    let mut p = scan::preview(&CxFiles { cx: &cx, as_module: false }, item, index).await?;
-    // A camera's preview carries the camera's own notes, its place among them.
-    if !who.sees_places {
-        let bytes = scan::cleaned(p.len, p.body).await?;
-        p = scan::Preview { len: bytes.len() as u64, body: bytes.into() };
-    }
+    let p = preview_for(&CxFiles { cx: &cx, as_module: false }, item, index, who.sees_places).await?;
     let h = [
         (header::CONTENT_TYPE, "image/jpeg".to_owned()),
         (header::CONTENT_LENGTH, p.len.to_string()),

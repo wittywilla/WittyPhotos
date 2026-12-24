@@ -214,3 +214,14 @@ h1, h2, h3 { margin: 0; }
   .wp-viewer, .wp-img-wrap > .wp-img, .wp-img-wrap > video { animation: none !important; }
   .wp-tile, .wp-img-wrap, .wp-video { transition: none; }
 }
+
+/* A television: everything half as large again, and a ring that shows from the sofa. Screen heights
+   are divided by the same, so what is sized by them still fits. */
+html.tv-mode { zoom: 1.5; }
+html.tv-mode :focus-visible { outline: 4px solid var(--accent) !important; }
+html.tv-mode .wp-pin:focus-visible, html.tv-mode .wp-map-ctl .btn:focus-visible { box-shadow: 0 0 0 7px var(--on-image); }
+html.tv-mode .wp-map { height: 44vh; min-height: 240px; }
+html.tv-mode .wp-map-list { max-height: 44vh; }
+html.tv-mode .wp-dialog { max-height: 60vh; }
+/* The arrows step on the picture, so the pointer's step buttons are not drawn. */
+html.tv-mode .wp-nav { display: none; }

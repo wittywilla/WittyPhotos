@@ -42,6 +42,12 @@ const describe = (c: PhotoCluster) => [pictures(c.count), placeName(c.lat, c.lon
 const groupBox = (c: PhotoCluster): Box => ({ south: c.south, west: c.west, north: c.north, east: c.east })
 const hostOf = (t: string) => { try { return new URL(t.replace(/\{[a-z]\}/g, '0')).host } catch { return 'an online map' } }
 
+// A pointer's place in the element's own pixels, whatever the page is zoomed to.
+function local(el: HTMLElement, e: { clientX: number; clientY: number }) {
+  const r = el.getBoundingClientRect(), k = el.offsetWidth ? r.width / el.offsetWidth : 1
+  return { x: (e.clientX - r.left) / k, y: (e.clientY - r.top) / k }
+}
+
 export default function PhotoMap({ lib, onOpen, onList }: { lib: api.Library; onOpen: (id: string) => void; onList: (l: Photo[]) => void }) {
   const box = useRef<HTMLDivElement | null>(null)
   const layer = useRef<HTMLDivElement | null>(null)
@@ -153,10 +159,10 @@ export default function PhotoMap({ lib, onOpen, onList }: { lib: api.Library; on
     const onWheel = (e: WheelEvent) => {
       if (!live.current) return
       e.preventDefault()
-      const r = el.getBoundingClientRect()
+      const p = local(el, e)
       const unit = e.deltaMode === 1 ? 33 : e.deltaMode === 2 ? 400 : 1
       const dz = Math.max(-1, Math.min(1, (-e.deltaY * unit) / (e.ctrlKey ? 60 : 200))) // ctrl: a touchpad's pinch
-      move(zoomAt(live.current, sizeRef.current, e.clientX - r.left, e.clientY - r.top, dz), 180)
+      move(zoomAt(live.current, sizeRef.current, p.x, p.y, dz), 180)
     }
     el.addEventListener('wheel', onWheel, { passive: false })
     return () => el.removeEventListener('wheel', onWheel)
@@ -169,7 +175,7 @@ export default function PhotoMap({ lib, onOpen, onList }: { lib: api.Library; on
   const swallowClick = useRef(false)
   const lastTap = useRef({ t: 0, x: 0, y: 0 })
   const capture = (id: number) => { try { box.current?.setPointerCapture(id) } catch { /* that pointer has already gone */ } }
-  const at = (e: React.PointerEvent) => { const r = box.current!.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top } }
+  const at = (e: { clientX: number; clientY: number }) => local(box.current!, e)
   const restart = () => {
     const ps = [...pointers.current.values()], L = live.current
     if (!ps.length || !L) { gesture.current = null; return }
@@ -314,7 +320,7 @@ export default function PhotoMap({ lib, onOpen, onList }: { lib: api.Library; on
   const landCopies = view && s.w ? worldCopies(view, s, s.w / 2) : []
   const scale = view ? scaleOf(view.z) : 1
   // A television's remote has arrows, OK and Back, and no + or − or Tab (TV-MODE.md: no computer keys on a TV).
-  const tv = ['tvos', 'androidtv'].includes(host().hello.platform ?? '')
+  const tv = host().hello.device === 'tv'
   const hint = tv
     ? (moving ? 'The arrows move the map, Channel up and down zoom. OK or Back when done.' : 'Press OK to move the map with the arrows. The arrows go from group to group.')
     : moving ? 'Arrows move the map, + and − zoom. Enter or Back when done.' : 'Press Enter to move the map with the arrows. + and − zoom. Tab or the arrows go from group to group.'
@@ -326,7 +332,7 @@ export default function PhotoMap({ lib, onOpen, onList }: { lib: api.Library; on
           role="group" aria-roledescription="map" aria-label="Map of where pictures were taken" aria-describedby={`${ids}-hint`}
           onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={onPointerUp}
           onClickCapture={(e) => { if (swallowClick.current) { e.stopPropagation(); e.preventDefault() } }}
-          onDoubleClick={(e) => { if ((e.target as Element).closest('button')) return; const r = box.current!.getBoundingClientRect(); zoomBy(1, e.clientX - r.left, e.clientY - r.top) }}
+          onDoubleClick={(e) => { if ((e.target as Element).closest('button')) return; const p = at(e); zoomBy(1, p.x, p.y) }}
           onKeyDown={onKeyDown} onFocus={(e) => setFocused(e.target === e.currentTarget)} onBlur={() => { setFocused(false); setMoving(false) }}>
           <div className="wp-map-layer" ref={layer}>
             {view && (
