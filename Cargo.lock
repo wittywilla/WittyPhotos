@@ -1365,7 +1365,6 @@ dependencies = [
  "serde_json",
  "tempfile",
  "tokio",
- "tracing",
  "witty",
  "witty-photo-meta",
 ]

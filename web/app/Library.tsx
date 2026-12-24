@@ -117,9 +117,12 @@ export default function Library({ lib, libs, me, onPick }: { lib: api.Library; l
         </div>
         <div className="wp-head-end">
           {searchBox && (
-            <input className="input wp-search" type="search" placeholder="Search names, folders, cameras" aria-label="Search this library" key={`${tab}|${search}`} defaultValue={search} maxLength={200} enterKeyHint="search"
-              onKeyDown={(e) => { if (e.key === 'Enter') find(e.currentTarget.value); else if (e.key === 'Escape' && search) { e.preventDefault(); find('') } }}
-              onChange={(e) => { if (search && !e.target.value) find('') }} />
+            <span className="wp-searchbox">
+              <input className="input wp-search" type="search" placeholder="Search names, folders, cameras" aria-label="Search this library" key={`${tab}|${search}`} defaultValue={search} maxLength={200} enterKeyHint="search"
+                onKeyDown={(e) => { if (e.key === 'Enter') find(e.currentTarget.value); else if (e.key === 'Escape' && search) { e.preventDefault(); find('') } }}
+                onChange={(e) => { if (search && !e.target.value) find('') }} />
+              <i aria-hidden="true" />
+            </span>
           )}
           <div className="wp-actions-bar">
             {showGrid && me.canPost && <button className={'btn sm ' + (selecting ? 'primary' : 'ghost')} onClick={() => (selecting ? stopSelecting() : startSelecting())}>{selecting ? 'Done' : 'Select'}</button>}

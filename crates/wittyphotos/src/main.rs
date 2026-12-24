@@ -40,11 +40,12 @@ mod tests;
 pub(crate) use witty_photo_meta::names;
 pub(crate) use witty_photo_meta::store;
 
-use host::CxHost;
+use host::{CxHost, Hosting};
 use pages::Pages;
 use routes::App;
 use scan::CxFiles;
 use std::sync::Arc;
+use std::time::{Duration, Instant};
 use witty::{
     Answer, Cx, Module, Problem, events,
     module::{BackupPrepared, CommandRequest, Describe, Described, Event, Identified, Identify, SourceAnswer, SourceRequest, Uninstall},
@@ -64,6 +65,19 @@ async fn forget(app: Arc<App>, event: Event) -> Result<(), Problem> {
 async fn scan_finished(app: Arc<App>, event: Event) -> Result<(), Problem> {
     if let Some(library) = event.data.get("library").and_then(|v| v.as_str()) {
         app.recent.forget_library(library);
+    }
+    Ok(())
+}
+
+/// Reads the dates of pictures not read yet, in every photo library.
+async fn read_dates(app: Arc<App>, cx: Cx) -> Result<(), Problem> {
+    let until = Instant::now() + Duration::from_secs(9 * 60);
+    let db = app.state.db()?;
+    let host = CxHost(&cx);
+    for library in host.photo_libraries().await? {
+        if dates::sweep(&host, &db, &library, until).await? > 0 {
+            app.recent.forget_library(&library);
+        }
     }
     Ok(())
 }
@@ -93,7 +107,7 @@ async fn uninstall(app: Arc<App>, u: Uninstall) -> Result<(), Problem> {
 async fn main() -> std::process::ExitCode {
     let app = Arc::new(App::new(state::State::new(witty::data())));
     // Each handler holds the app, and hands a copy to every call.
-    let [c, d, e, f, g, h, i] = std::array::from_fn::<Arc<App>, 7, _>(|_| app.clone());
+    let [c, d, e, f, g, h, i, j] = std::array::from_fn::<Arc<App>, 8, _>(|_| app.clone());
     let mut module = Module::new();
     for name in sources::SOURCES {
         let app = app.clone();
@@ -105,6 +119,7 @@ async fn main() -> std::process::ExitCode {
     }
     module
         .routes(routes::router(app.clone()))
+        .job("dates", move |cx, _| read_dates(j.clone(), cx))
         .identify(|_, r: Identify| async move { Ok::<Identified, Problem>(scan::identify(&r)) })
         .describe(|cx, r: Describe| async move {
             let files = CxFiles { cx: &cx, as_module: true };

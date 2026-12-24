@@ -125,7 +125,7 @@ impl Recent {
     pub fn put(&self, person: &str, library: &str, c: Arc<Catalogue>) {
         let mut kept = self.kept.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
         kept.retain(|k| !(k.0 == person && k.1 == library) && k.2.elapsed() < FRESH);
-        tracing::debug!(cat = "library", library, bytes = c.bytes(), "a library is kept");
+        witty::log("debug", "", format!("library {library} is kept, {} bytes", c.bytes()));
         kept.push((person.to_owned(), library.to_owned(), Instant::now(), c));
         while kept.len() > KEPT {
             kept.remove(0);

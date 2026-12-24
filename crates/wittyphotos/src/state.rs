@@ -54,7 +54,7 @@ impl State {
                 Ok(db)
             }
             Err(e) => {
-                tracing::error!(cat = "library", err = %e, "its database can't be reached");
+                witty::log("error", "", format!("its database can't be reached: {e}"));
                 Err(Fail::new(503, "PHOTOS503", "WittyPhotos can't reach its data right now"))
             }
         }
@@ -105,7 +105,7 @@ impl State {
             && let Some(user) = data.get("user").and_then(Value::as_str).filter(|u| !u.is_empty())
         {
             self.db()?.forget_user(user)?;
-            tracing::info!(cat = "library", user, "an account's albums went with it");
+            witty::log("info", "", format!("account {user}'s albums went with it"));
         }
         if kind == witty::events::LIBRARY_REMOVED {
             let library = data.get("library").and_then(Value::as_str).filter(|l| !l.is_empty());
@@ -113,7 +113,7 @@ impl State {
                 library.filter(|_| data.get("kind").and_then(Value::as_str).is_none_or(|k| k == crate::host::LIBRARY_KIND))
             {
                 self.db()?.forget_library(library)?;
-                tracing::info!(cat = "library", library, "a library's albums went with it");
+                witty::log("info", "", format!("library {library}'s albums went with it"));
             }
         }
         Ok(())

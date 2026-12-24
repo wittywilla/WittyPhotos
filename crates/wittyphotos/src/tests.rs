@@ -1550,6 +1550,9 @@ async fn the_pictures_date_goes_first_and_the_scans_day_never() {
     let host = FakeHost { server: ta.server.clone(), user: 1 };
     crate::dates::settle(&host, &db, &mut found, std::time::Instant::now()).await;
     assert_eq!(found[0].taken, clock_seconds("1999-02-03T04:05:06").unwrap());
+    // Read ahead, with nobody asking: what was read is kept and not read again.
+    assert!(crate::dates::sweep(&host, &db, "1", std::time::Instant::now() + std::time::Duration::from_secs(60)).await.unwrap() > 0);
+    assert_eq!(crate::dates::sweep(&host, &db, "1", std::time::Instant::now()).await.unwrap(), 0);
     item.files[0].name = "IMG_1.jpg".into();
     assert_eq!(entry_of(&item).unwrap().taken, 0, "no date is no date");
 }

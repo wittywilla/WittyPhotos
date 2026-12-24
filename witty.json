@@ -56,6 +56,17 @@
   "routes": "api.json",
   "settings": "settings.json",
   "extends": {
+    "jobs": [
+      {
+        "id": "dates",
+        "label": "Read photos' dates",
+        "process": "main",
+        "every": "1h",
+        "after": "30s",
+        "timeout": "10m",
+        "byHand": true
+      }
+    ],
     "scan": {
       "libraryKinds": [
         "photos"

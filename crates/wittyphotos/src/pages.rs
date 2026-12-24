@@ -182,7 +182,7 @@ impl<H: Hosting> Pages<'_, H> {
         if self.db.first_warning(id)? {
             let path = if e.folder.is_empty() { e.file_name.clone() } else { format!("{}/{}", e.folder, e.file_name) };
             let reason = if why == "none" { "the server has no picture of it" } else { "its file can't be read" };
-            tracing::warn!(cat = "library", item = id, path = %path, reason, "a picture can't be shown");
+            witty::log("warn", "", format!("a picture can't be shown: item {id}, {path}: {reason}"));
         }
         Ok(why)
     }

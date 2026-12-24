@@ -473,7 +473,7 @@ async fn get_raw_preview(witty::web::State(app): AppState, cx: Cx, Query(q): Par
             if app.state.db().is_ok_and(|db| db.first_warning(item).unwrap_or(false)) {
                 let listed = scan::Files::files(&files, item).await.unwrap_or_default();
                 let path = listed.into_iter().find(|f| f.index == index).map(|f| f.name).unwrap_or_default();
-                tracing::warn!(cat = "library", item, path = %path, reason = %e.message, "a picture can't be made");
+                witty::log("warn", "", format!("a picture can't be made: item {item}, {path}: {}", e.message));
             }
             return Err(e);
         }
