@@ -4,6 +4,7 @@
 //! The timeline of a library ([`witty_photo_meta::timeline`]), and how a picture of it is read from an item of the
 //! server's.
 
+use jiff::tz::TimeZone;
 use serde_json::Value;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -28,6 +29,12 @@ fn text(item: &Item, name: &str) -> String {
     field(item, name).and_then(Value::as_str).unwrap_or_default().to_owned()
 }
 
+/// The clock's time at a moment, as seconds, the way every date here is kept: a picture from the evening stays on that
+/// day. The server reads a camera's clock in the zone of the computer both run on, so that zone gives it back.
+fn clock_of(t: witty::Timestamp, zone: &TimeZone) -> i64 {
+    t.as_second() + i64::from(zone.to_offset(t).seconds())
+}
+
 /// Reads what the server says of an item. None for one without an id the module can keep.
 pub fn entry_of(item: &Item) -> Option<Entry> {
     let id = crate::albums::host_id(&item.id)?.to_owned();
@@ -37,13 +44,14 @@ pub fn entry_of(item: &Item) -> Option<Entry> {
     let (in_name, file_name) = name.rsplit_once(['/', '\\']).unwrap_or(("", name));
     let folder = file.and_then(|f| f.folder.as_deref()).filter(|f| !f.is_empty()).unwrap_or(in_name);
     let video = item.kind == "video" || file.and_then(|f| f.mime.as_deref()).is_some_and(|m| m.starts_with("video/"));
-    let said = item.detail.as_ref().and_then(|d| d.taken).map(|t| t.as_second())
-        .or_else(|| clock_seconds(&text(item, "taken")))
-        .or_else(|| number(item, "takenUnix").map(|n| n as i64));
+    // What the module read itself first: it is the camera's own clock.
+    let said = clock_seconds(&text(item, "taken"))
+        .or_else(|| number(item, "takenUnix").map(|n| n as i64))
+        .or_else(|| item.detail.as_ref().and_then(|d| d.taken).map(|t| clock_of(t, &TimeZone::system())));
     let inside = said.is_some();
     // The day the server added it is no date of the picture's.
     let (taken, precision) = said
-        .map_or_else(|| when::outside(file_name, folder, file.and_then(|f| f.modified).map(|t| t.as_second())), |t| (t, Precision::Day));
+        .map_or_else(|| when::outside(file_name, folder, file.and_then(|f| f.modified).map(|t| clock_of(t, &TimeZone::system()))), |t| (t, Precision::Day));
     let (lat, lon) = match (number(item, "latitude"), number(item, "longitude")) {
         (Some(a), Some(o)) if a.abs() <= 90.0 && o.abs() <= 180.0 => (Some(a), Some(o)),
         _ => (None, None),
@@ -138,5 +146,17 @@ impl Recent {
     /// A scan finished: what was read of the library is out of date.
     pub fn forget_library(&self, library: &str) {
         self.kept.lock().unwrap_or_else(std::sync::PoisonError::into_inner).retain(|k| k.1 != library);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_evening_picture_stays_on_its_day() {
+        let t: witty::Timestamp = "2025-10-15T02:30:00Z".parse().unwrap();
+        let zone = TimeZone::fixed(jiff::tz::offset(-5));
+        assert_eq!(Some(clock_of(t, &zone)), clock_seconds("2025-10-14T21:30:00"));
     }
 }
