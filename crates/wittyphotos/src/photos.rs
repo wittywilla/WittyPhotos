@@ -35,7 +35,7 @@ pub fn entry_of(item: &Item) -> Option<Entry> {
     let file = item.files.first();
     let name = file.map_or("", |f| f.name.as_str());
     let (in_name, file_name) = name.rsplit_once(['/', '\\']).unwrap_or(("", name));
-    let folder = file.map(|f| f.folder.as_str()).filter(|f| !f.is_empty()).unwrap_or(in_name);
+    let folder = file.and_then(|f| f.folder.as_deref()).filter(|f| !f.is_empty()).unwrap_or(in_name);
     let video = item.kind == "video" || file.and_then(|f| f.mime.as_deref()).is_some_and(|m| m.starts_with("video/"));
     let said = item.detail.as_ref().and_then(|d| d.taken).map(|t| t.as_second())
         .or_else(|| clock_seconds(&text(item, "taken")))

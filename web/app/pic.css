@@ -1,5 +1,11 @@
 /* A tile and, when its picture can't be shown, the way to try again. */
-.wp-cell { display: flex; position: relative; min-width: 0; }
+.wp-cell { display: flex; position: relative; min-width: 0; flex: var(--ar) 1 calc(var(--ar) * var(--row)); }
+/* A phone: every row fills the width, at the pictures' own shape, so one alone is not left narrow. */
+@media (max-width: 700px) {
+  .wp-grid:not(.small)::after { display: none; }
+  .wp-cell { --row: 110px !important; }
+  .wp-cell > .wp-tile { height: auto; aspect-ratio: var(--ar); max-height: 70vh; }
+}
 .wp-cell > .wp-tile { flex: 1 1 auto; min-width: 0; }
 .wp-retry { position: absolute; z-index: 2; left: 50%; bottom: 6px; transform: translateX(-50%); white-space: nowrap; }
 .wp-tile .wp-noimg { align-content: center; padding-bottom: 40px; overflow: hidden; }

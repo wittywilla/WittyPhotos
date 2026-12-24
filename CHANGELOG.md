@@ -7,6 +7,8 @@ What changed in WittyPhotos, newest first. What changed before it had a reposito
 
 - **Dates come right by themselves**: after an update the module reads the pictures' dates a few at a time, with nobody opening them.
 - **Pictures without a date no longer land under today.** A picture is dated by what it says itself, else by its file's name, a folder's name or the file's own date, else it is under "Date unknown". A folder that names only a year or a month is shown as that.
+- **The remote works in the photos on a television**: once in the view, the arrows move through the tabs, the search and the pictures.
+- **On a phone the photos fill the width**, a picture alone in its day included.
 - **The library's first row** has the title where the app's own pages have it and leaves room for the page's buttons; search is an icon where there is no room for it.
 - **The module's warnings reach the server's log**, which they didn't before.
 - **A picture that can't be shown says why**, with a way to try again, and the log names it once.

@@ -3,7 +3,7 @@
 // WittyPhotos' library page: the timeline, albums, favourites, folders, the map and the picture
 // viewer. The timeline loads a month at a time as it comes into view, so a library of any size
 // costs what is on screen. Everything is asked of WittyPhotos' own routes through the host.
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import * as api from './api'
 import { AddToAlbum, AlbumHeader, AlbumsTab, Cover, RemoveFromAlbum } from './Albums'
 import { TABS, paramsOf, placeOf, samePlace, scanWords, START, type Place, type Tab } from './address'
@@ -278,7 +278,7 @@ function Tile({ p, open, selecting, on, toggle, longPress }: { p: api.Photo; ope
   }
   // Row-filling without measuring: each tile grows in proportion to its shape.
   return (
-    <div className="wp-cell" style={{ flexGrow: a, flexBasis: a * ROW_HEIGHT }}>
+    <div className="wp-cell" style={{ '--ar': a, '--row': `${ROW_HEIGHT}px` } as CSSProperties}>
     <button type="button" data-id={p.id} className={'wp-tile' + (on ? ' on' : '')} aria-pressed={selecting ? on : undefined}
       aria-label={`${p.kind === 'video' ? 'Video' : 'Picture'} ${p.title}, ${takenDate(p.takenAt, p.datePrecision)}${p.raw ? ', RAW' : ''}${p.favorite ? ', favourite' : ''}`}
       onPointerDown={down} onPointerUp={cancel} onPointerLeave={cancel} onPointerCancel={cancel} onContextMenu={(e) => { if (longPress && !selecting) e.preventDefault() }}
