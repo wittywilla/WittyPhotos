@@ -96,7 +96,7 @@ async fn main() -> std::process::ExitCode {
     let mut module = Module::new();
     for name in sources::SOURCES {
         let app = app.clone();
-        module = module.source(name, move |cx, r| source(app.clone(), cx, name, r));
+        module = module.source(name.strip_prefix("wittyphotos.").unwrap_or(name), move |cx, r| source(app.clone(), cx, name, r));
     }
     for name in sources::COMMANDS {
         let app = app.clone();
