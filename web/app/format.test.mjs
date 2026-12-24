@@ -10,13 +10,18 @@ const at = (s) => Date.parse(s + 'Z') / 1000
 
 test('a month, a day and a time are the camera clock\'s, whatever zone the reader is in', () => {
   assert.match(monthName(202103), /March.*2021|2021.*March/)
-  assert.equal(monthName(0), 'No date')
+  assert.equal(monthName(0), 'Date unknown')
   const t = at('2021-03-10T23:30:00')
   assert.match(takenDate(t), /10/)
   assert.match(takenTime(t), /11:30|23:30/)
   assert.equal(dayKey(t), dayKey(at('2021-03-10T00:00:01')))
   assert.notEqual(dayKey(t), dayKey(at('2021-03-11T00:00:01')))
-  assert.equal(takenDate(0), 'No date')
+  assert.equal(takenDate(0), 'Date unknown')
+  assert.equal(monthName(201900), '2019')
+  assert.equal(takenDate(at('2019-01-01T00:00:00'), 'year'), '2019')
+  assert.doesNotMatch(takenDate(at('2019-07-01T00:00:00'), 'month'), /\b1\b/)
+  assert.equal(takenTime(at('2019-07-01T00:00:00'), 'month'), '')
+  assert.match(takenDate(at('1888-06-05T00:00:00')), /1888/)
   assert.equal(takenTime(0), '')
 })
 

@@ -1,0 +1,7 @@
+/* A tile and, when its picture can't be shown, the way to try again. */
+.wp-cell { display: flex; position: relative; min-width: 0; }
+.wp-cell > .wp-tile { flex: 1 1 auto; min-width: 0; }
+.wp-retry { position: absolute; z-index: 2; left: 50%; bottom: 6px; transform: translateX(-50%); white-space: nowrap; }
+.wp-tile .wp-noimg { align-content: center; padding-bottom: 40px; overflow: hidden; }
+.wp-tile .wp-noimg small { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.wp-why { font-weight: 600; }

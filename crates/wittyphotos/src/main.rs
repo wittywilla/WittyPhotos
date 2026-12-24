@@ -22,6 +22,7 @@
 //! that person.
 
 mod albums;
+mod dates;
 mod host;
 mod map;
 mod model;

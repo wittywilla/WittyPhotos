@@ -185,9 +185,9 @@ function Timeline({ lib, filter, open, selecting, selected, toggle, pickMany, lo
   }, [months, loaded, onList])
   const gridKeys = useCallback((e: React.KeyboardEvent<HTMLElement>) => {
     if (!NAV_KEYS.includes(e.key) || e.ctrlKey || e.metaKey || e.altKey) return
-    const here = (e.target as HTMLElement).closest<HTMLElement>('.wp-tile')
+    const here = (e.target as HTMLElement).closest<HTMLElement>('.wp-tile, .wp-retry')
     if (!here) return
-    const tiles = [...e.currentTarget.querySelectorAll<HTMLElement>('.wp-tile')]
+    const tiles = [...e.currentTarget.querySelectorAll<HTMLElement>('.wp-tile, .wp-retry')]
     const at = tiles.indexOf(here)
     // Only the tiles near this one are measured: a library may have tens of thousands.
     const lo = Math.max(0, at - 150), hi = Math.min(tiles.length, at + 151)
@@ -234,7 +234,7 @@ function MonthSection({ month, photos, load, open, selecting, selected, toggle, 
   const days = useMemo(() => {
     const out: { day: number; items: api.Photo[] }[] = []
     for (const p of photos || []) {
-      const d = dayKey(p.takenAt)
+      const d = dayKey(p.takenAt, p.datePrecision)
       if (out.length && out[out.length - 1].day === d) out[out.length - 1].items.push(p)
       else out.push({ day: d, items: [p] })
     }
@@ -248,9 +248,10 @@ function MonthSection({ month, photos, load, open, selecting, selected, toggle, 
       <h2 className="wp-month-h"><button className="wp-month-btn" onClick={ask} onFocus={ask}>{monthName(month.ym)}</button><span className="muted">{month.count.toLocaleString()}</span></h2>
       {!photos ? <div className="wp-month-wait" style={{ height: estimate }} /> : days.map((d) => (
         <div key={d.day} className="wp-day">
-          <h3>{takenDate(d.items[0].takenAt)}
-            {selecting && <button type="button" className="btn sm ghost wp-day-pick" onClick={() => pickMany(d.items.map((p) => p.id))} aria-label={`${d.items.every((p) => selected.has(p.id)) ? 'Unselect' : 'Select'} all ${d.items.length} on ${takenDate(d.items[0].takenAt)}`}>{d.items.every((p) => selected.has(p.id)) ? 'Unselect day' : 'Select day'}</button>}
-          </h3>
+          {/* A day has its own heading; a month or a year alone has the section's. */}
+          {(!!d.items[0].takenAt && !d.items[0].datePrecision || selecting) && <h3>{d.items[0].takenAt && !d.items[0].datePrecision ? takenDate(d.items[0].takenAt) : null}
+            {selecting && <button type="button" className="btn sm ghost wp-day-pick" onClick={() => pickMany(d.items.map((p) => p.id))} aria-label={`${d.items.every((p) => selected.has(p.id)) ? 'Unselect' : 'Select'} all ${d.items.length} on ${takenDate(d.items[0].takenAt, d.items[0].datePrecision)}`}>{d.items.every((p) => selected.has(p.id)) ? 'Unselect day' : 'Select day'}</button>}
+          </h3>}
           <div className="wp-grid">{d.items.map((p) => <Tile key={p.id} p={p} open={open} selecting={selecting} on={selected.has(p.id)} toggle={toggle} longPress={longPress} />)}</div>
         </div>
       ))}
@@ -260,6 +261,8 @@ function MonthSection({ month, photos, load, open, selecting, selected, toggle, 
 
 function Tile({ p, open, selecting, on, toggle, longPress }: { p: api.Photo; open: (id: string) => void; selecting: boolean; on: boolean; toggle: (id: string, shift?: boolean) => void; longPress?: (id: string) => void }) {
   const a = aspect(p.width, p.height)
+  const [failed, setFailed] = useState(false)
+  const [turn, setTurn] = useState(0) // each try again is one more
   const held = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   const pressed = useRef(false) // the press that started selecting ends with a click that must not choose again
   const cancel = () => clearTimeout(held.current)
@@ -270,16 +273,19 @@ function Tile({ p, open, selecting, on, toggle, longPress }: { p: api.Photo; ope
   }
   // Row-filling without measuring: each tile grows in proportion to its shape.
   return (
-    <button type="button" data-id={p.id} className={'wp-tile' + (on ? ' on' : '')} style={{ flexGrow: a, flexBasis: a * ROW_HEIGHT }} aria-pressed={selecting ? on : undefined}
-      aria-label={`${p.kind === 'video' ? 'Video' : 'Picture'} ${p.title}, ${takenDate(p.takenAt)}${p.raw ? ', RAW' : ''}${p.favorite ? ', favourite' : ''}`}
+    <div className="wp-cell" style={{ flexGrow: a, flexBasis: a * ROW_HEIGHT }}>
+    <button type="button" data-id={p.id} className={'wp-tile' + (on ? ' on' : '')} aria-pressed={selecting ? on : undefined}
+      aria-label={`${p.kind === 'video' ? 'Video' : 'Picture'} ${p.title}, ${takenDate(p.takenAt, p.datePrecision)}${p.raw ? ', RAW' : ''}${p.favorite ? ', favourite' : ''}`}
       onPointerDown={down} onPointerUp={cancel} onPointerLeave={cancel} onPointerCancel={cancel} onContextMenu={(e) => { if (longPress && !selecting) e.preventDefault() }}
       onClick={(e) => { if (pressed.current) { pressed.current = false; return } if (selecting) toggle(p.id, e.shiftKey); else open(p.id) }}>
-      <Pic id={p.id} width={tileWidth(a, ROW_HEIGHT, window.devicePixelRatio)} label={p.title} />
+      <Pic id={p.id} width={tileWidth(a, ROW_HEIGHT, window.devicePixelRatio)} label={p.title} turn={turn} onFailed={setFailed} />
       {p.kind === 'video' && <span className="wp-badge"><IconPlay size={14} /></span>}
       {p.raw && <span className="wp-badge corner">RAW</span>}
       {p.favorite && <span className="wp-fav" aria-hidden="true">♥</span>}
       {selecting && <span className="wp-check" aria-hidden="true">{on && <IconCheck size={16} />}</span>}
     </button>
+    {failed && !selecting && <button type="button" className="btn sm wp-retry" onClick={() => setTurn((n) => n + 1)} aria-label={`Try again to show ${p.title}`}>Try again</button>}
+    </div>
   )
 }
 

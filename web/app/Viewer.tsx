@@ -217,7 +217,7 @@ export default function Viewer({ id, list, lib, me, onOpen, onClose, onChanged }
       <div className="sr-only" role="status" aria-live="polite">{i >= 0 ? `Picture ${i + 1} of ${list.length}${title ? `: ${title}` : ''}` : ''}</div>
       <div className="wp-v-bar" role="toolbar" aria-label="Picture actions">
         <button className="ibtn" onClick={onClose} aria-label="Close" title="Close (Esc)"><IconClose /></button>
-        <div className="wp-v-title"><b>{title}</b>{d && <span>{takenDate(d.takenAt)}{d.takenAt > 0 ? `, ${takenTime(d.takenAt)}` : ''}{i >= 0 && list.length > 1 ? ` · ${i + 1} of ${list.length}` : ''}</span>}</div>
+        <div className="wp-v-title"><b>{title}</b>{d && <span>{takenDate(d.takenAt, d.datePrecision)}{d.takenAt && !d.datePrecision ? `, ${takenTime(d.takenAt)}` : ''}{i >= 0 && list.length > 1 ? ` · ${i + 1} of ${list.length}` : ''}</span>}</div>
         {me.canReact && <button className={'ibtn' + (d?.favorite ? ' on' : '')} onClick={() => void toggleFav()} aria-pressed={!!d?.favorite} aria-label="Favourite" title="Favourite (F)">{d?.favorite ? '♥' : '♡'}</button>}
         {plan === 'inline' && <button className={'btn sm wp-live' + (moving ? ' primary' : '')} onClick={toggleMotion} aria-pressed={moving}
           onPointerDown={() => { held.current = false; buttonHolder.current?.press() }} onPointerUp={() => buttonHolder.current?.release()}
@@ -269,7 +269,7 @@ export function details(d: api.PhotoDetail): [string, string][] {
   const camera = [d.make && d.model.startsWith(d.make) ? '' : d.make, d.model].filter(Boolean).join(' ')
   const exposure = [d.fNumber ? `f/${d.fNumber.toFixed(1)}` : '', d.exposure ? `${d.exposure} s` : '', d.iso ? `ISO ${d.iso}` : '', d.focalMm ? `${Math.round(d.focalMm)} mm` : ''].filter(Boolean).join(' · ')
   const rows: [string, string][] = [
-    ['Taken', d.takenAt > 0 ? `${takenDate(d.takenAt)}, ${takenTime(d.takenAt)}` : ''],
+    ['Taken', d.takenAt ? [takenDate(d.takenAt, d.datePrecision), takenTime(d.takenAt, d.datePrecision)].filter(Boolean).join(', ') : ''],
     ['File', d.fileName],
     ['Size', d.width && d.height ? `${d.width} × ${d.height}` : ''],
     ['File size', fmtSize(d.sizeBytes)],

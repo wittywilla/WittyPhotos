@@ -8,7 +8,6 @@
 //! untrusted: a malformed file gives an error or empty fields, never a panic or a large
 //! allocation.
 
-#[cfg(feature = "library")]
 pub mod clock;
 #[cfg(feature = "library")]
 pub mod describe;
@@ -24,6 +23,7 @@ pub mod strip;
 mod tiff;
 #[cfg(feature = "library")]
 pub mod timeline;
+pub mod when;
 
 /// Pictures made from bytes, for tests.
 #[cfg(any(test, feature = "pictures"))]

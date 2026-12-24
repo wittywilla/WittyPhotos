@@ -8,9 +8,10 @@
 use crate::albums::{Albums, host_id, read_json};
 use crate::host::Hosting;
 use crate::model::{Fail, Who};
-use crate::photos::{BBox, Bounds, Catalogue, Detail, Filter, FolderRow, Group, MOST_PER_PAGE, Photo, Recent, words};
+use crate::photos::{Entry, BBox, Bounds, Catalogue, Detail, Filter, FolderRow, Group, MOST_PER_PAGE, Photo, Recent, words};
 use crate::store::Db;
 use serde::{Deserialize, Serialize};
+use std::time::Instant;
 use std::collections::HashSet;
 use std::sync::Arc;
 
@@ -159,6 +160,33 @@ impl<H: Hosting> Pages<'_, H> {
         Ok(out)
     }
 
+    /// What the server says of these pictures, each with its own date.
+    async fn entries(&self, ids: &[String]) -> Result<Vec<Entry>, Fail> {
+        let mut found = self.host.entries(ids).await?;
+        crate::dates::settle(self.host, self.db, &mut found, Instant::now() + crate::dates::BUDGET).await;
+        Ok(found)
+    }
+
+    /// GET /photos/{id}/picture: why a picture of a tile can't be shown. A warning is logged once.
+    pub async fn picture_state(&self, id: &str) -> Result<&'static str, Fail> {
+        let id = host_id(id).ok_or_else(Fail::not_found)?;
+        let e = self.entries(&[id.to_owned()]).await?.into_iter().next().ok_or_else(Fail::not_found)?;
+        self.open_library(&e.library).await?;
+        let why = if !self.host.readable(&e).await {
+            "unreadable"
+        } else if self.host.scan(&e.library).await.is_ok_and(|s| s.scanning) {
+            return Ok("making");
+        } else {
+            "none"
+        };
+        if self.db.first_warning(id)? {
+            let path = if e.folder.is_empty() { e.file_name.clone() } else { format!("{}/{}", e.folder, e.file_name) };
+            let reason = if why == "none" { "the server has no picture of it" } else { "its file can't be read" };
+            tracing::warn!(cat = "library", item = id, path = %path, reason, "a picture can't be shown");
+        }
+        Ok(why)
+    }
+
     /// What a library holds for this person: read from the server, or what was read lately.
     async fn catalogue(&self, ask: &Ask) -> Result<Arc<Catalogue>, Fail> {
         self.open_library(&ask.library).await?;
@@ -168,12 +196,12 @@ impl<H: Hosting> Pages<'_, H> {
         // One library is read at a time, and room is made for it first.
         let _turn = self.recent.turn().await;
         if !ask.search.is_empty() {
-            return Ok(Arc::new(self.host.read_library(&ask.library, &ask.search).await?));
+            return Ok(Arc::new(self.host.read_library(self.db, &ask.library, &ask.search).await?));
         }
         if let Some(c) = self.recent.get(&self.who.id, &ask.library, crate::photos::fresh_for(self.who)) {
             return Ok(c);
         }
-        let c = Arc::new(self.host.read_library(&ask.library, &[]).await?);
+        let c = Arc::new(self.host.read_library(self.db, &ask.library, &[]).await?);
         self.recent.put(&self.who.id, &ask.library, c.clone());
         Ok(c)
     }
@@ -220,7 +248,7 @@ impl<H: Hosting> Pages<'_, H> {
         let c = self.catalogue(ask).await?;
         let (ids, next) = c.page(&self.filter(ask).await?, from, limit);
         let fav = self.db.favorites(&self.who.id, &ask.library)?;
-        let found = self.host.entries(&ids).await?;
+        let found = self.entries(&ids).await?;
         let photos = found.iter().filter(|e| e.library == ask.library).map(|e| e.photo(fav.contains(&e.id))).collect();
         Ok(PhotoPage { photos, next_cursor: next.map(|n| n.to_string()).unwrap_or_default() })
     }
@@ -253,7 +281,7 @@ impl<H: Hosting> Pages<'_, H> {
     /// GET /photos/{id}: one picture's details.
     pub async fn detail(&self, id: &str) -> Result<Detail, Fail> {
         let id = host_id(id).ok_or_else(Fail::not_found)?;
-        let e = self.host.entries(&[id.to_owned()]).await?.into_iter().next().ok_or_else(Fail::not_found)?;
+        let e = self.entries(&[id.to_owned()]).await?.into_iter().next().ok_or_else(Fail::not_found)?;
         self.open_library(&e.library).await?;
         let fav = self.db.favorites(&self.who.id, &e.library)?.contains(id);
         let mut d = e.detail(fav);
@@ -270,7 +298,7 @@ impl<H: Hosting> Pages<'_, H> {
         }
         let id = host_id(id).ok_or_else(Fail::not_found)?;
         let on = read_json::<FavoriteBody>(body).ok_or_else(|| Fail::bad("say {\"on\": true} or {\"on\": false}"))?.on;
-        let e = self.host.entries(&[id.to_owned()]).await?.into_iter().next().ok_or_else(Fail::not_found)?;
+        let e = self.entries(&[id.to_owned()]).await?.into_iter().next().ok_or_else(Fail::not_found)?;
         self.open_library(&e.library).await?;
         self.db.set_favorite(&self.who.id, id, &e.library, on)?;
         Ok(on)

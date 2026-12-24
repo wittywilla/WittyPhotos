@@ -48,6 +48,7 @@ pub const ROUTES: &[(&str, &str, &str)] = &[
     ("GET", "/photos/{id}", "getPhoto"),
     ("PUT", "/photos/{id}/favorite", "setFavorite"),
     ("GET", "/photos/{id}/original", "getOriginal"),
+    ("GET", "/photos/{id}/picture", "getPictureState"),
     ("GET", "/exif", "readExif"),
     ("GET", "/preview", "getRawPreview"),
 ];
@@ -213,6 +214,11 @@ pub async fn do_photo<H: Hosting>(p: &Pages<'_, H>, id: &str) -> Done {
     Ok((200, json!(p.detail(id).await?)))
 }
 
+/// GET /photos/{id}/picture: `{why}`: `making`, `unreadable` or `none`.
+pub async fn do_picture_state<H: Hosting>(p: &Pages<'_, H>, id: &str) -> Done {
+    Ok((200, json!({"why": p.picture_state(id).await?})))
+}
+
 /// PUT /photos/{id}/favorite {on}
 pub async fn do_favorite<H: Hosting>(p: &Pages<'_, H>, id: &str, body: &[u8]) -> Done {
     limit(body, MAX_ALBUM_BODY)?;
@@ -363,6 +369,11 @@ async fn get_photo(witty::web::State(app): AppState, cx: Cx, Path(id): Path<Stri
     done(do_photo(&p, &id).await)
 }
 
+async fn get_picture_state(witty::web::State(app): AppState, cx: Cx, Path(id): Path<String>) -> Result<Response, Fail> {
+    pages!(app, cx, p);
+    done(do_picture_state(&p, &id).await)
+}
+
 async fn set_favorite(witty::web::State(app): AppState, cx: Cx, Path(id): Path<String>, body: Bytes) -> Result<Response, Fail> {
     pages!(app, cx, p);
     done(do_favorite(&p, &id, &body).await)
@@ -451,10 +462,22 @@ async fn read_exif(cx: Cx, Query(q): Params) -> Result<Response, Fail> {
 }
 
 /// GET /preview?item=[&file=]: the JPEG a camera RAW file carries.
-async fn get_raw_preview(cx: Cx, Query(q): Params) -> Result<Response, Fail> {
+async fn get_raw_preview(witty::web::State(app): AppState, cx: Cx, Query(q): Params) -> Result<Response, Fail> {
     let who = who(&cx)?;
     let (item, index) = file_of(&q)?;
-    let p = preview_for(&CxFiles { cx: &cx, as_module: false }, item, index, who.sees_places).await?;
+    let files = CxFiles { cx: &cx, as_module: false };
+    let p = match preview_for(&files, item, index, who.sees_places).await {
+        Ok(p) => p,
+        Err(e) => {
+            // Once for each picture, by its path in the library.
+            if app.state.db().is_ok_and(|db| db.first_warning(item).unwrap_or(false)) {
+                let listed = scan::Files::files(&files, item).await.unwrap_or_default();
+                let path = listed.into_iter().find(|f| f.index == index).map(|f| f.name).unwrap_or_default();
+                tracing::warn!(cat = "library", item, path = %path, reason = %e.message, "a picture can't be made");
+            }
+            return Err(e);
+        }
+    };
     let h = [
         (header::CONTENT_TYPE, "image/jpeg".to_owned()),
         (header::CONTENT_LENGTH, p.len.to_string()),
@@ -483,6 +506,7 @@ pub fn router(app: Arc<App>) -> Router {
         .route("/photos/{id}", get(get_photo))
         .route("/photos/{id}/favorite", put(set_favorite))
         .route("/photos/{id}/original", get(get_original))
+        .route("/photos/{id}/picture", get(get_picture_state))
         .route("/exif", get(read_exif))
         .route("/preview", get(get_raw_preview))
         .with_state(app)

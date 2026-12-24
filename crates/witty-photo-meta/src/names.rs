@@ -23,7 +23,7 @@ fn date_at(b: &[u8], s: usize) -> Option<String> {
     // An optional separator, which is never a digit, so there is only one way to read it.
     let sep = |at: usize, set: &[u8]| usize::from(b.get(at).is_some_and(|c| set.contains(c)));
     let ends = |at: usize| b.get(at).is_none_or(|c| !c.is_ascii_digit());
-    let year = digits(s, 4).filter(|y| (1900..2100).contains(y))?;
+    let year = digits(s, 4).filter(|y| is_year(*y))?;
     let mut at = s + 4;
     at += sep(at, b"-_.");
     let month = digits(at, 2).filter(|m| (1..=12).contains(m))?;
@@ -46,6 +46,15 @@ fn date_at(b: &[u8], s: usize) -> Option<String> {
         None => return None,
     };
     Some(format!("{year:04}-{month:02}-{day:02}T{h:02}:{m:02}:{sec:02}"))
+}
+
+/// The first year a photograph can be from.
+pub const FIRST_YEAR: u32 = 1826;
+
+/// Whether a picture can be from this year: from the first photograph to next year.
+pub fn is_year(y: u32) -> bool {
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs() as i64);
+    y >= FIRST_YEAR && i64::from(y) <= crate::clock::year_month(now.max(1)) / 100 + 1
 }
 
 fn days_in(year: u32, month: u32) -> u32 {

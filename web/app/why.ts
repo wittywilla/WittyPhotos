@@ -1,0 +1,24 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 WittyWilla and contributors
+// Why a picture isn't there, in plain words.
+import * as api from './api'
+
+export const WHY = {
+  making: 'Still being made',
+  unreadable: 'This file can’t be read',
+  none: 'The server has no picture for this yet',
+  denied: 'You’re not allowed to see this',
+  silent: 'The server didn’t answer',
+}
+
+const refused = (e: unknown) => [401, 403, 404].includes((e as { problem?: { status?: number } })?.problem?.status ?? 0)
+
+/** Asks, once, why a picture didn't arrive. `failed` is what asking for its address threw, if it did. */
+export async function whyNot(id: string, failed?: unknown): Promise<string> {
+  if (failed && refused(failed)) return WHY.denied
+  try {
+    return WHY[(await api.pictureState(id)).why] ?? WHY.none
+  } catch (e) {
+    return refused(e) ? WHY.denied : WHY.silent
+  }
+}

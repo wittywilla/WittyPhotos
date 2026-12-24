@@ -8,6 +8,7 @@
 //! never in it, because the server never lists it.
 
 use crate::clock::year_month;
+use crate::when::Precision;
 use serde::Serialize;
 use std::collections::{HashMap, HashSet};
 
@@ -45,6 +46,10 @@ pub struct Entry {
     pub live: bool,
     /// Seconds from [`clock_seconds`]; 0 when nothing says when.
     pub taken: i64,
+    /// How much of the date is known.
+    pub precision: Precision,
+    /// The date is what the picture itself says.
+    pub inside: bool,
     /// Its width, 0 when unknown.
     pub width: u32,
     /// Its height, 0 when unknown.
@@ -91,6 +96,9 @@ pub struct Photo {
     pub kind: &'static str,
     /// When it was taken: seconds, as if the camera's clock were UTC. 0 when unknown.
     pub taken_at: i64,
+    /// `year` or `month` when no more than that is known.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub date_precision: Option<&'static str>,
     /// Its width, 0 when unknown.
     pub width: u32,
     /// Its height, 0 when unknown.
@@ -149,6 +157,7 @@ impl Entry {
             title: self.title.clone(),
             kind: if self.video { "video" } else { "photo" },
             taken_at: self.taken,
+            date_precision: self.precision.word(),
             width: self.width,
             height: self.height,
             raw: self.raw,
@@ -191,6 +200,28 @@ pub fn words(q: &str) -> Vec<String> {
 
 const VIDEO: u8 = 1;
 const PLACED: u8 = 2;
+const MONTH_ONLY: u8 = 4;
+const YEAR_ONLY: u8 = 8;
+
+/// The month a picture is listed under, as 201907; a year alone is 201900, no date 0.
+fn month_of(p: &Slim) -> i64 {
+    let ym = if p.taken == 0 { 0 } else { year_month_of(p.taken) };
+    if p.flags & YEAR_ONLY != 0 { ym / 100 * 100 } else { ym }
+}
+
+/// [`year_month`], for years before 1970 too.
+fn year_month_of(t: i64) -> i64 {
+    // 4800 months of 400 years keep the number above zero.
+    year_month(t + 146_097 * 86_400) - 40_000
+}
+
+fn exactness(p: &Slim) -> u8 {
+    match p.flags & (MONTH_ONLY | YEAR_ONLY) {
+        YEAR_ONLY => 0,
+        MONTH_ONLY => 1,
+        _ => 2,
+    }
+}
 
 const OTHER_FOLDERS: &str = "Other folders";
 
@@ -270,7 +301,13 @@ impl Builder {
             (Some(a), Some(o)) => (a as f32, o as f32, PLACED),
             _ => (0.0, 0.0, 0),
         };
-        self.pics.push(Slim { id, len, taken: e.taken, folder, lat, lon, flags: placed | if e.video { VIDEO } else { 0 } });
+        self.pics.push(Slim { id, len, taken: e.taken, folder, lat, lon, flags: placed
+                | if e.video { VIDEO } else { 0 }
+                | match e.precision {
+                    Precision::Year => YEAR_ONLY,
+                    Precision::Month => MONTH_ONLY,
+                    Precision::Day => 0,
+                } });
     }
 
     /// The library, newest first. A picture with no date comes last.
@@ -280,7 +317,7 @@ impl Builder {
         self.folders.shrink_to_fit();
         // Taken at the same moment: the later id first (a longer number is a later one).
         let ids = &self.ids;
-        let key = |p: &Slim| (p.taken > 0, p.taken, p.len, id_in(ids, p));
+        let key = |p: &Slim| (p.taken != 0, p.taken, exactness(p), p.len, id_in(ids, p));
         self.pics.sort_unstable_by(|a, b| key(b).cmp(&key(a)));
         Catalogue { pics: self.pics, ids: self.ids, folders: self.folders }
     }
@@ -351,7 +388,7 @@ impl Catalogue {
         self.pics.iter().filter(move |p| {
             f.only.as_ref().is_none_or(|s| s.contains(self.id(p)))
                 && folder.is_none_or(|i| i == Some(u32::from(p.folder)))
-                && f.month.is_none_or(|m| year_month(p.taken) == m)
+                && f.month.is_none_or(|m| month_of(p) == m)
                 && f.bbox.is_none_or(|b| p.flags & PLACED != 0 && b.holds(deg(p.lat), deg(p.lon)))
         })
     }
@@ -360,7 +397,7 @@ impl Catalogue {
     pub fn months(&self, f: &Filter) -> Vec<(i64, usize)> {
         let mut out: Vec<(i64, usize)> = vec![];
         for p in self.pick(f) {
-            let m = year_month(p.taken);
+            let m = month_of(p);
             match out.last_mut() {
                 Some((last, n)) if *last == m => *n += 1,
                 _ => out.push((m, 1)),
@@ -438,9 +475,9 @@ impl Catalogue {
             g.north = g.north.max(la);
             g.west = g.west.min(lo);
             g.east = g.east.max(lo);
-            if p.taken > 0 {
-                g.from = if g.from > 0 { g.from.min(p.taken) } else { p.taken };
-                g.to = g.to.max(p.taken);
+            if p.taken != 0 {
+                g.from = if g.from != 0 { g.from.min(p.taken) } else { p.taken };
+                g.to = if g.to != 0 { g.to.max(p.taken) } else { p.taken };
             }
         }
         let mut all: Vec<Group> = cells.into_values().collect();

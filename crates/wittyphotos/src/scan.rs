@@ -15,6 +15,8 @@ use witty::{
     web::{Body, HeaderMap, header},
 };
 use witty_photo_meta::describe::{fields, stem};
+use witty_photo_meta::clock::clock_seconds;
+use witty_photo_meta::when;
 use witty_photo_meta::{HEAD_LIMIT, MAX_PREVIEW, RAW_HEAD_LIMIT, dimensions, is_jpeg, is_raw, parse, plan_preview};
 
 /// The kind of item a picture file is.
@@ -138,12 +140,42 @@ pub fn identify(r: &Identify) -> Identified {
     }
 }
 
+/// How much of a file is read first for its date: cameras put it at the start.
+const DATE_HEAD: u64 = 256 << 10;
+
+/// The date a picture's first file says of itself.
+pub async fn inside_date(files: &impl Files, item: &str, size: u64, name: &str, video: bool) -> Result<Option<String>, Fail> {
+    let head = files.read(item, 0, 0, size.min(DATE_HEAD)).await?;
+    // A video's time may be at its end.
+    let tail = if video && size > DATE_HEAD { files.read(item, 0, size - DATE_HEAD, DATE_HEAD).await? } else { vec![] };
+    if let Some(found) = when::in_bytes(&head, &tail) {
+        return Ok(Some(found));
+    }
+    // In a JPEG it can only be at the start; other kinds may keep it further in.
+    let lower = name.to_lowercase();
+    if video || size <= DATE_HEAD || lower.ends_with(".jpg") || lower.ends_with(".jpeg") {
+        return Ok(None);
+    }
+    Ok(when::in_bytes(&files.read(item, 0, 0, size.min(HEAD_LIMIT as u64)).await?, &[]))
+}
+
+/// Whether a picture's file can be read, and, for the common kinds, starts as a picture does.
+pub async fn readable(files: &impl Files, item: &str, size: u64, name: &str) -> bool {
+    let Ok(head) = files.read(item, 0, 0, size.min(DATE_HEAD)).await else { return false };
+    let lower = name.to_lowercase();
+    let checked = [".jpg", ".jpeg", ".png", ".gif", ".webp"].iter().any(|x| lower.ends_with(x));
+    !head.is_empty() && (!checked || dimensions(&head).0 > 0)
+}
+
 /// What an item says about itself, from its EXIF and the start of its files.
 pub async fn describe(files: &impl Files, r: &Describe) -> Result<Described, Fail> {
     let list = files.files(&r.item).await?;
-    let (mut info, mut size) = (None, (0, 0));
+    let (mut info, mut size, mut said) = (None, (0, 0), None);
     for f in list.iter().take(FILES_LOOKED_AT) {
         let head = files.read(&r.item, f.index, 0, f.size.min(HEAD_LIMIT as u64)).await?;
+        if said.is_none() {
+            said = when::in_bytes(&head, &[]);
+        }
         if info.is_none() {
             info = parse(&head).ok();
         }
@@ -155,7 +187,16 @@ pub async fn describe(files: &impl Files, r: &Describe) -> Result<Described, Fai
         }
     }
     let name = list.first().map(|f| f.name.as_str());
-    let witty_photo_meta::describe::Described { year, fields } = witty_photo_meta::describe::describe(info.as_ref(), size, name);
+    let witty_photo_meta::describe::Described { mut year, mut fields } = witty_photo_meta::describe::describe(info.as_ref(), size, name);
+    // A date in the picture (XMP, a video's time) goes before the one in its name.
+    if info.as_ref().is_none_or(|i| i.taken.is_none())
+        && let Some(clock) = said
+        && let Some(unix) = clock_seconds(&clock)
+    {
+        year = clock.get(..4).and_then(|y| y.parse().ok());
+        fields.insert("taken".into(), Value::String(clock));
+        fields.insert("takenUnix".into(), Value::from(unix));
+    }
     Ok(Described { title: None, year, fields: fields.into_iter().collect() })
 }
 

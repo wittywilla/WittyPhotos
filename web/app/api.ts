@@ -5,7 +5,7 @@ import { call } from './bridge'
 
 export type Me = { id: string; name: string; admin: boolean; canPost: boolean; canReact: boolean; others: boolean }
 export type Library = { id: string; name: string }
-export type Photo = { id: string; title: string; kind: 'photo' | 'video'; takenAt: number; width: number; height: number; raw: boolean; favorite: boolean }
+export type Photo = { id: string; title: string; kind: 'photo' | 'video'; takenAt: number; datePrecision?: 'year' | 'month'; width: number; height: number; raw: boolean; favorite: boolean }
 export type PhotoDetail = Photo & {
   fileName: string; folder: string; sizeBytes: number; make: string; model: string; lens: string; exposure: string
   fNumber: number; iso: number; focalMm: number; lat?: number; lon?: number; alt: number
@@ -40,6 +40,7 @@ export const photos = (library: string, f: Filter, more: Record<string, string |
 export const folders = (library: string) => call<Folder[]>('listFolders', { query: { library } })
 export const places = (library: string, more: Record<string, string | number>) => call<Places>('listPlaces', { query: { library, ...more } })
 export const photo = (id: string) => call<PhotoDetail>('getPhoto', { path: { id } })
+export const pictureState = (id: string) => call<{ why: 'making' | 'unreadable' | 'none' }>('getPictureState', { path: { id } })
 export const original = (id: string) => call<ArrayBuffer>('getOriginal', { path: { id } })
 export const setFavorite = (id: string, on: boolean) => call<{ favorite: boolean }>('setFavorite', { path: { id }, body: { on } })
 export const albums = (library: string, item?: string) => call<Album[]>('listAlbums', { query: item ? { library, item } : { library } })

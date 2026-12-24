@@ -6,18 +6,27 @@
 
 const utc = { timeZone: 'UTC' } as const
 
-/** The month of 201907 as words; 0 is pictures with no date. */
+/** How much of a date is known, when not the whole day. */
+export type Precision = 'year' | 'month' | undefined
+
+/** The month of 201907 as words; 201900 is a year alone, 0 pictures with no date. */
 export function monthName(ym: number): string {
-  if (!ym) return 'No date'
+  if (!ym) return 'Date unknown'
+  if (!(ym % 100)) return String(ym / 100)
   return new Date(Date.UTC(Math.floor(ym / 100), (ym % 100) - 1, 1)).toLocaleDateString(undefined, { ...utc, month: 'long', year: 'numeric' })
 }
 
-/** A number for each day, to group a month's pictures by day. */
-export const dayKey = (t: number) => (t > 0 ? Math.floor(t / 86400) : 0)
+/** A number for each day, to group a month's pictures by day; vaguer dates group by what is known. */
+export const dayKey = (t: number, p?: Precision) => (p ? (p === 'year' ? -2e9 : -1e9) : t ? Math.floor(t / 86400) : 0)
 
-export const takenDate = (t: number) => (t > 0 ? new Date(t * 1000).toLocaleDateString(undefined, { ...utc, dateStyle: 'medium' }) : 'No date')
+/** A picture's date, as far as it is known: no day is made up. */
+export function takenDate(t: number, p?: Precision): string {
+  if (!t) return 'Date unknown'
+  const how: Intl.DateTimeFormatOptions = p === 'year' ? { year: 'numeric' } : p === 'month' ? { month: 'long', year: 'numeric' } : { dateStyle: 'medium' }
+  return new Date(t * 1000).toLocaleDateString(undefined, { ...utc, ...how })
+}
 
-export const takenTime = (t: number) => (t > 0 ? new Date(t * 1000).toLocaleTimeString(undefined, { ...utc, timeStyle: 'short' }) : '')
+export const takenTime = (t: number, p?: Precision) => (t && !p ? new Date(t * 1000).toLocaleTimeString(undefined, { ...utc, timeStyle: 'short' }) : '')
 
 /** 1536 as "1.5 KB". */
 export function fmtSize(n: number): string {

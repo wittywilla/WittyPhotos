@@ -146,6 +146,14 @@ impl Hosting for FakeHost {
         Ok(ids.iter().map(|id| num(id)).filter(|&id| self.server.sees(self.user, id)).map(|id| entry(id, self.server.items[&id])).collect())
     }
 
+    async fn inside_date(&self, _: &Entry) -> Result<Option<String>, Fail> {
+        Ok(None)
+    }
+
+    async fn readable(&self, _: &Entry) -> bool {
+        true
+    }
+
     async fn rescan(&self, library: &str) -> Result<(), Fail> {
         self.server.rescans.lock().unwrap().push(num(library));
         self.server.scans.lock().unwrap().insert(num(library), ScanState { scanning: true, ..ScanState::default() });
@@ -1526,4 +1534,22 @@ async fn albums_with_nothing_to_see_are_not_listed() {
     assert!(ta.albums("/albums?library=1", &BOB).await.is_empty());
     assert!(ta.albums("/albums?library=1&item=42", &BOB).await.is_empty());
     assert_eq!(ta.albums("/albums?library=1", &ANN).await.len(), 1, "their own stays");
+}
+
+/// The day the server added a picture is never its date, and the picture's own goes before its name.
+#[tokio::test]
+async fn the_pictures_date_goes_first_and_the_scans_day_never() {
+    use witty::host::ItemFile;
+    let file = ItemFile { index: 0, name: "IMG_20230412_153045.jpg".into(), path: "x".into(), size: 10, ..Default::default() };
+    let mut item = witty::host::Item { id: "5".into(), library: "1".into(), kind: "photo".into(), files: vec![file], ..Default::default() };
+    item.added = "2026-01-01T00:00:00Z".parse().ok();
+    let mut found = [entry_of(&item).unwrap()];
+    let ta = TestApp::new();
+    let db = ta.state.db().unwrap();
+    db.keep_date("5", 10, "1999-02-03T04:05:06").unwrap();
+    let host = FakeHost { server: ta.server.clone(), user: 1 };
+    crate::dates::settle(&host, &db, &mut found, std::time::Instant::now()).await;
+    assert_eq!(found[0].taken, clock_seconds("1999-02-03T04:05:06").unwrap());
+    item.files[0].name = "IMG_1.jpg".into();
+    assert_eq!(entry_of(&item).unwrap().taken, 0, "no date is no date");
 }

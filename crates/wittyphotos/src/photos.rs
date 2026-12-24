@@ -11,8 +11,9 @@ use witty::host::Item;
 pub use witty_photo_meta::clock::clock_seconds;
 #[cfg(test)]
 pub use witty_photo_meta::clock::year_month;
-use witty_photo_meta::names::{date_from_name, is_motion_name};
+use witty_photo_meta::names::is_motion_name;
 pub use witty_photo_meta::timeline::*;
+pub use witty_photo_meta::when::{self, Precision};
 
 /// Which of an item's fields the module wrote, with and without the module's name before it.
 fn field<'a>(item: &'a Item, name: &str) -> Option<&'a Value> {
@@ -31,18 +32,17 @@ fn text(item: &Item, name: &str) -> String {
 pub fn entry_of(item: &Item) -> Option<Entry> {
     let id = crate::albums::host_id(&item.id)?.to_owned();
     let library = crate::albums::host_id(&item.library)?.to_owned();
-    let taken = clock_seconds(&text(item, "taken"))
-        .or_else(|| number(item, "takenUnix").map(|n| n as i64))
-        .or_else(|| {
-            let name = item.files.first()?.name.rsplit(['/', '\\']).next()?;
-            clock_seconds(&date_from_name(name)?)
-        })
-        .or_else(|| item.added.map(|t| t.as_second()))
-        .unwrap_or(0);
     let file = item.files.first();
     let name = file.map_or("", |f| f.name.as_str());
     let (folder, file_name) = name.rsplit_once(['/', '\\']).unwrap_or(("", name));
     let video = item.kind == "video" || file.and_then(|f| f.mime.as_deref()).is_some_and(|m| m.starts_with("video/"));
+    let said = clock_seconds(&text(item, "taken")).or_else(|| number(item, "takenUnix").map(|n| n as i64));
+    let inside = said.is_some();
+    // The day the server added it is no date of the picture's.
+    let (taken, precision) = said.map_or_else(
+        || when::outside(file_name, folder, file.and_then(|f| f.modified).map(|t| t.as_second())),
+        |t| (t, Precision::Day),
+    );
     let (lat, lon) = match (number(item, "latitude"), number(item, "longitude")) {
         (Some(a), Some(o)) if a.abs() <= 90.0 && o.abs() <= 180.0 => (Some(a), Some(o)),
         _ => (None, None),
@@ -55,6 +55,8 @@ pub fn entry_of(item: &Item) -> Option<Entry> {
         video,
         live,
         taken,
+        precision,
+        inside,
         width: number(item, "width").unwrap_or(0.0) as u32,
         height: number(item, "height").unwrap_or(0.0) as u32,
         raw: witty_photo_meta::is_raw(name),
