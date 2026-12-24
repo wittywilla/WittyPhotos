@@ -56,18 +56,6 @@
       "default": false,
       "x-witty-scope": "person",
       "x-witty-group": "Your map"
-    },
-    "locationVisibility": {
-      "type": "string",
-      "title": "Who sees where photos were taken",
-      "description": "Holds for the map, a picture's details and what its file says, and for saving the original: someone who may not see it gets the file without its location, or is told that it can't be taken out of that kind of file. It doesn't reach what the server itself shows of an item.",
-      "enum": [
-        "everyone",
-        "unrestricted",
-        "admins"
-      ],
-      "default": "unrestricted",
-      "x-witty-group": "Privacy"
     }
   },
   "additionalProperties": false

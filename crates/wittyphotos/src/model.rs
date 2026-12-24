@@ -22,22 +22,14 @@ pub struct Who {
     pub kind: String,
     /// The profile has limits set (age, libraries, screen time).
     pub limited: bool,
+    /// They may see where pictures were taken, by the server's own setting. No when it doesn't say.
+    pub sees_places: bool,
 }
 
 impl Who {
     /// The profile is held back in some way. A kind that isn't a grown-up's counts, whatever limits it has.
     pub fn restricted(&self) -> bool {
         !self.admin && (self.limited || !(self.kind == "adult" || self.kind.is_empty()))
-    }
-
-    /// Whether the person may see where pictures were taken, by the administrator's setting. A value this
-    /// version doesn't know is the narrowest one.
-    pub fn sees_places(&self, setting: Option<&str>) -> bool {
-        match setting {
-            Some("everyone") => true,
-            None | Some("unrestricted") => !self.restricted(),
-            Some(_) => self.admin,
-        }
     }
 
     /// Albums are for grown-up accounts. Kids and Guests can look at shared ones.
