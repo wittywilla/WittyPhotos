@@ -126,7 +126,7 @@ impl CxHost<'_> {
         if ids.is_empty() {
             return Ok(vec![]);
         }
-        let q = ListItemsParams { ids: Some(ids.join(",")), limit: Some(PAGE as i64), ..Default::default() };
+        let q = ListItemsParams { ids: Some(ids.join(",")), limit: Some(PAGE as i64), detail: Some(true), ..Default::default() };
         Ok(self.0.host().list_items(&q).await.map_err(|p| Fail::from_host(&p))?.items)
     }
 }
@@ -175,7 +175,7 @@ impl Hosting for CxHost<'_> {
     }
 
     async fn page(&self, library: &str, cursor: Option<String>) -> Result<(Vec<Entry>, Option<String>), Fail> {
-        let q = ListItemsParams { library: Some(library.to_owned()), limit: Some(PAGE as i64), cursor, ..Default::default() };
+        let q = ListItemsParams { library: Some(library.to_owned()), limit: Some(PAGE as i64), cursor, detail: Some(true), ..Default::default() };
         let page = self.0.host().list_items(&q).await.map_err(|p| Fail::from_host(&p))?;
         Ok((page.items.iter().filter_map(entry_of).collect(), page.next))
     }

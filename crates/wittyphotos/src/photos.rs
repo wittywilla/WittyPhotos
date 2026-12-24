@@ -34,9 +34,12 @@ pub fn entry_of(item: &Item) -> Option<Entry> {
     let library = crate::albums::host_id(&item.library)?.to_owned();
     let file = item.files.first();
     let name = file.map_or("", |f| f.name.as_str());
-    let (folder, file_name) = name.rsplit_once(['/', '\\']).unwrap_or(("", name));
+    let (in_name, file_name) = name.rsplit_once(['/', '\\']).unwrap_or(("", name));
+    let folder = file.map(|f| f.folder.as_str()).filter(|f| !f.is_empty()).unwrap_or(in_name);
     let video = item.kind == "video" || file.and_then(|f| f.mime.as_deref()).is_some_and(|m| m.starts_with("video/"));
-    let said = clock_seconds(&text(item, "taken")).or_else(|| number(item, "takenUnix").map(|n| n as i64));
+    let said = item.detail.as_ref().and_then(|d| d.taken).map(|t| t.as_second())
+        .or_else(|| clock_seconds(&text(item, "taken")))
+        .or_else(|| number(item, "takenUnix").map(|n| n as i64));
     let inside = said.is_some();
     // The day the server added it is no date of the picture's.
     let (taken, precision) = said
