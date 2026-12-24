@@ -112,17 +112,19 @@ export default function Library({ lib, libs, me, onPick }: { lib: api.Library; l
         {libs.length > 1
           ? <select className="select wp-libpick" aria-label="Library" value={lib.id} onChange={(e) => pick(e.target.value)}>{libs.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}</select>
           : <h1>{lib.name}</h1>}
-        {searchBox && (
-          <input className="input wp-search" type="search" placeholder="Search names, folders, cameras" aria-label="Search this library" key={`${tab}|${search}`} defaultValue={search} maxLength={200} enterKeyHint="search"
-            onKeyDown={(e) => { if (e.key === 'Enter') find(e.currentTarget.value); else if (e.key === 'Escape' && search) { e.preventDefault(); find('') } }}
-            onChange={(e) => { if (search && !e.target.value) find('') }} />
-        )}
-        <div className="wp-actions-bar">
-          {showGrid && me.canPost && <button className={'btn sm ' + (selecting ? 'primary' : 'ghost')} onClick={() => (selecting ? stopSelecting() : startSelecting())}>{selecting ? 'Done' : 'Select'}</button>}
-          {me.admin && <ScanButton lib={lib} onDone={bump} />}
-        </div>
         <div className="seg wp-tabs" role="tablist" aria-label="View" onKeyDown={tabKeys}>
           {TABS.map(([k, l]) => <button key={k} role="tab" id={`wp-tab-${k}`} aria-controls="wp-panel" tabIndex={tab === k ? 0 : -1} aria-selected={tab === k} className={tab === k ? 'active' : ''} onClick={() => setTab(k)}>{l}</button>)}
+        </div>
+        <div className="wp-head-end">
+          {searchBox && (
+            <input className="input wp-search" type="search" placeholder="Search names, folders, cameras" aria-label="Search this library" key={`${tab}|${search}`} defaultValue={search} maxLength={200} enterKeyHint="search"
+              onKeyDown={(e) => { if (e.key === 'Enter') find(e.currentTarget.value); else if (e.key === 'Escape' && search) { e.preventDefault(); find('') } }}
+              onChange={(e) => { if (search && !e.target.value) find('') }} />
+          )}
+          <div className="wp-actions-bar">
+            {showGrid && me.canPost && <button className={'btn sm ' + (selecting ? 'primary' : 'ghost')} onClick={() => (selecting ? stopSelecting() : startSelecting())}>{selecting ? 'Done' : 'Select'}</button>}
+            {me.admin && <ScanButton lib={lib} onDone={bump} />}
+          </div>
         </div>
       </header>
       {selecting && (
