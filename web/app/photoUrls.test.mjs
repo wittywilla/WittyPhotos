@@ -17,18 +17,18 @@ function fake() {
 test('thumbnails at 320 and 480 and the full picture are asked for by item number', async () => {
   const { asked, host } = fake()
   const p = pictures(() => host)
-  assert.match(await p.url(191, 480, 'thumbnail'), /items\/191\/image\?w=480/)
-  await p.url(191, 320, 'thumbnail')
-  await p.url(191, 4096)
+  assert.match(await p.url('191', 480, 'thumbnail'), /items\/191\/image\?w=480/)
+  await p.url('191', 320, 'thumbnail')
+  await p.url('191', 4096)
   assert.deepEqual(asked, [['191', { kind: 'thumbnail', width: 480 }], ['191', { kind: 'thumbnail', width: 320 }], ['191', { kind: 'poster', width: 4096 }]])
 })
 
 test('the same picture at the same width is asked for once, even at the same moment', async () => {
   const { asked, host } = fake()
   const p = pictures(() => host)
-  const [a, b] = await Promise.all([p.url(7, 480, 'thumbnail'), p.url(7, 480, 'thumbnail')])
+  const [a, b] = await Promise.all([p.url('7', 480, 'thumbnail'), p.url('7', 480, 'thumbnail')])
   assert.equal(a, b)
-  assert.equal(await p.url(7, 480, 'thumbnail'), a)
+  assert.equal(await p.url('7', 480, 'thumbnail'), a)
   assert.equal(asked.length, 1)
 })
 
@@ -36,13 +36,13 @@ test('an address that nears its end is asked for again, and one that failed on r
   const { asked, host } = fake()
   let t = 1000
   const p = pictures(() => host, () => t)
-  const first = await p.url(7, 480, 'thumbnail')
+  const first = await p.url('7', 480, 'thumbnail')
   t += GOOD_FOR - 1
-  assert.equal(await p.url(7, 480, 'thumbnail'), first)
+  assert.equal(await p.url('7', 480, 'thumbnail'), first)
   t += 2
-  const second = await p.url(7, 480, 'thumbnail')
+  const second = await p.url('7', 480, 'thumbnail')
   assert.notEqual(second, first)
-  assert.notEqual(await p.url(7, 480, 'thumbnail', true), second, 'the picture failed to load: a new address')
+  assert.notEqual(await p.url('7', 480, 'thumbnail', true), second, 'the picture failed to load: a new address')
   assert.equal(asked.length, 3)
 })
 

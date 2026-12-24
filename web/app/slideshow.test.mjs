@@ -36,10 +36,10 @@ test('only a photo with a clip beside it is live, and it plays inline only with 
 
 test('the clip address is asked of the bridge, and an item with no clip gives none', async () => {
   const asked = []
-  assert.equal(await motionAddress(7, async (item, o) => { asked.push([item, o]); return { url: 'https://h/api/items/7/motion?ticket=t' } }), 'https://h/api/items/7/motion?ticket=t')
+  assert.equal(await motionAddress('7', async (item, o) => { asked.push([item, o]); return { url: 'https://h/api/items/7/motion?ticket=t' } }), 'https://h/api/items/7/motion?ticket=t')
   assert.deepEqual(asked, [['7', { kind: 'motion' }]])
-  assert.equal(await motionAddress(7, async () => { throw Object.assign(new Error('none'), { problem: { code: 'WM4008', status: 404 } }) }), null)
-  await assert.rejects(motionAddress(7, async () => { throw Object.assign(new Error('down'), { problem: { code: 'WM2003' } }) }), /down/)
+  assert.equal(await motionAddress('7', async () => { throw Object.assign(new Error('none'), { problem: { code: 'WM4008', status: 404 } }) }), null)
+  await assert.rejects(motionAddress('7', async () => { throw Object.assign(new Error('down'), { problem: { code: 'WM2003' } }) }), /down/)
 })
 
 test('press and hold, or a resting pointer, plays; letting go or leaving stops', async () => {
