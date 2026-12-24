@@ -110,15 +110,6 @@ pub struct ScanState {
     pub total: Option<u64>,
 }
 
-/// Whether a person may see where pictures were taken.
-pub async fn sees_places<H: Hosting>(host: &H, who: &Who) -> bool {
-    let Ok(settings) = host.settings().await else { return false };
-    who.sees_places(settings.get(LOCATION).and_then(serde_json::Value::as_str))
-}
-
-/// The administrator's setting of who sees where pictures were taken.
-pub const LOCATION: &str = "locationVisibility";
-
 /// What the page's routes work with.
 pub struct Pages<'a, H: Hosting> {
     /// The database.
@@ -150,11 +141,6 @@ impl<H: Hosting> Pages<'_, H> {
     /// The album routes, for the same person.
     pub fn albums(&self) -> Albums<'_, H> {
         Albums { db: self.db, host: self.host, who: self.who, max_albums: crate::albums::MAX_ALBUMS_PER_ACCOUNT }
-    }
-
-    /// Whether the person may see where pictures were taken. A server that can't say its settings says no.
-    pub async fn sees_places(&self) -> bool {
-        sees_places(self.host, self.who).await
     }
 
     /// A photo library the person may open, or nothing found.
@@ -210,7 +196,7 @@ impl<H: Hosting> Pages<'_, H> {
             });
         }
         // A box would tell where a picture is by whether it is in it.
-        let bbox = if ask.bbox.is_some() && self.sees_places().await { ask.bbox } else { None };
+        let bbox = if ask.bbox.is_some() && self.who.sees_places { ask.bbox } else { None };
         Ok(Filter { only, folder: ask.folder.clone(), month: ask.month, bbox })
     }
 
@@ -254,7 +240,7 @@ impl<H: Hosting> Pages<'_, H> {
         };
         let c = self.catalogue(ask).await?;
         let f = self.filter(ask).await?;
-        if !self.sees_places().await {
+        if !self.who.sees_places {
             return Ok(Places { clusters: vec![], truncated: false, bounds: None });
         }
         if fit {
@@ -271,7 +257,7 @@ impl<H: Hosting> Pages<'_, H> {
         self.open_library(&e.library).await?;
         let fav = self.db.favorites(&self.who.id, &e.library)?.contains(id);
         let mut d = e.detail(fav);
-        if !self.sees_places().await {
+        if !self.who.sees_places {
             (d.lat, d.lon, d.alt) = Default::default();
         }
         Ok(d)

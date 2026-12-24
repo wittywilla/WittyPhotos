@@ -9,7 +9,7 @@ use crate::albums::{Albums, MAX_ALBUM_BODY, MAX_ALBUMS_PER_ACCOUNT, MAX_ITEMS_BO
 use crate::host::{CxHost, Hosting};
 use crate::map::online_map;
 use crate::model::{Fail, Who};
-use crate::pages::{Ask, Pages, sees_places};
+use crate::pages::{Ask, Pages};
 use crate::photos::Recent;
 use crate::scan::{self, CxFiles};
 use crate::state::State;
@@ -75,7 +75,14 @@ pub fn who(cx: &Cx) -> Result<Who, Fail> {
 /// [`who`], for a person the host named.
 pub fn who_of(person: Option<&witty::module::Person>) -> Result<Who, Fail> {
     let p = person.ok_or_else(|| Fail::new(401, "PHOTOS401", "sign in first"))?;
-    Ok(Who { id: p.id.clone(), name: p.name.clone(), admin: p.admin, kind: p.profile.clone().unwrap_or_default(), limited: p.limited })
+    Ok(Who {
+        id: p.id.clone(),
+        name: p.name.clone(),
+        admin: p.admin,
+        kind: p.profile.clone().unwrap_or_default(),
+        limited: p.limited,
+        sees_places: p.sees_places == Some(true),
+    })
 }
 
 /// An answer in JSON that nobody keeps.
@@ -376,7 +383,7 @@ async fn get_original(cx: Cx, Path(id): Path<String>) -> Result<Response, Fail> 
     let who = who(&cx)?;
     let item = crate::albums::host_id(&id).ok_or_else(Fail::not_found)?;
     let mut o = scan::original(&CxFiles { cx: &cx, as_module: false }, item).await?;
-    if !sees_places(&CxHost(&cx), &who).await {
+    if !who.sees_places {
         let bytes = scan::cleaned(o.len, o.body).await?;
         o = scan::Original { len: bytes.len() as u64, body: bytes.into() };
     }
@@ -417,7 +424,7 @@ async fn read_exif(cx: Cx, Query(q): Params) -> Result<Response, Fail> {
     let who = who(&cx)?;
     let (item, index) = file_of(&q)?;
     let mut fields = scan::exif(&CxFiles { cx: &cx, as_module: false }, item, index).await?;
-    if !sees_places(&CxHost(&cx), &who).await {
+    if !who.sees_places {
         without_place(&mut fields);
     }
     Ok(reply(200, &fields))
@@ -429,7 +436,7 @@ async fn get_raw_preview(cx: Cx, Query(q): Params) -> Result<Response, Fail> {
     let (item, index) = file_of(&q)?;
     let mut p = scan::preview(&CxFiles { cx: &cx, as_module: false }, item, index).await?;
     // A camera's preview carries the camera's own notes, its place among them.
-    if !sees_places(&CxHost(&cx), &who).await {
+    if !who.sees_places {
         let bytes = scan::cleaned(p.len, p.body).await?;
         p = scan::Preview { len: bytes.len() as u64, body: bytes.into() };
     }

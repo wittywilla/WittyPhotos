@@ -173,14 +173,16 @@ struct P {
     admin: bool,
     kind: &'static str,
     limited: bool,
+    /// What the server says of them seeing places; `None`: nothing.
+    places: Option<bool>,
 }
 
-const ADMIN: P = P { id: 1, admin: true, kind: "adult", limited: false };
-const ANN: P = P { id: 2, admin: false, kind: "adult", limited: false };
-const BOB: P = P { id: 3, admin: false, kind: "adult", limited: false };
-const KID: P = P { id: 4, admin: false, kind: "kids", limited: false };
-const GUEST: P = P { id: 5, admin: false, kind: "guest", limited: false };
-const NOBODY: P = P { id: 0, admin: false, kind: "", limited: false };
+const ADMIN: P = P { id: 1, admin: true, kind: "adult", limited: false, places: Some(true) };
+const ANN: P = P { id: 2, admin: false, kind: "adult", limited: false, places: Some(true) };
+const BOB: P = P { id: 3, admin: false, kind: "adult", limited: false, places: Some(true) };
+const KID: P = P { id: 4, admin: false, kind: "kids", limited: false, places: Some(true) };
+const GUEST: P = P { id: 5, admin: false, kind: "guest", limited: false, places: Some(true) };
+const NOBODY: P = P { id: 0, admin: false, kind: "", limited: false, places: Some(true) };
 
 impl P {
     fn person(&self) -> Option<Person> {
@@ -190,6 +192,7 @@ impl P {
             admin: self.admin,
             profile: Some(self.kind.to_owned()).filter(|k| !k.is_empty()),
             limited: self.limited,
+            sees_places: self.places,
             ..Person::default()
         })
     }
@@ -325,7 +328,7 @@ async fn albums_made_and_seen() {
     }
     // A profile with limits is shown a library only when it may see something in it.
     ta.server.libs_of.lock().unwrap().insert(6, HashSet::from([2]));
-    let lim = P { id: 6, admin: false, kind: "adult", limited: true };
+    let lim = P { id: 6, admin: false, kind: "adult", limited: true, places: Some(true) };
     assert_eq!(ta.call("GET", "/albums?library=1", &lim, None).await.0, 404, "limited");
     assert_eq!(ta.call("GET", "/albums?library=2", &lim, None).await.0, 200, "limited, its own library");
 }
@@ -838,7 +841,7 @@ async fn timeline_months_and_pages() {
         assert_eq!(ta.call("GET", target, &ANN, None).await.0, 404, "{target}");
     }
     ta.server.libs_of.lock().unwrap().insert(6, HashSet::from([2]));
-    let lim = P { id: 6, admin: false, kind: "adult", limited: true };
+    let lim = P { id: 6, admin: false, kind: "adult", limited: true, places: Some(true) };
     assert_eq!(ta.call("GET", "/photos/months?library=1", &lim, None).await.0, 404, "a library the profile may not open");
     assert_eq!(ta.call("GET", "/photos/months?library=2", &lim, None).await.0, 200);
     assert_eq!(ta.call("GET", "/photos/months?library=2", &NOBODY, None).await.0, 401);
@@ -1436,9 +1439,8 @@ async fn exif_date_beats_the_name() {
 
 /// Where pictures were taken goes only to whom the administrator says.
 #[tokio::test]
-async fn places_are_for_whom_the_setting_says() {
+async fn places_are_for_whom_the_server_says() {
     let ta = TestApp::new();
-    let limited = P { limited: true, ..ANN };
     let sees = |u: P| {
         let ta = &ta;
         async move {
@@ -1451,15 +1453,11 @@ async fn places_are_for_whom_the_setting_says() {
             on_map
         }
     };
-    assert!(sees(ANN).await && sees(ADMIN).await);
-    assert!(!sees(limited.clone()).await && !sees(KID).await && !sees(GUEST).await);
-    let set = |v: &str| ta.server.settings.lock().unwrap().insert("locationVisibility".into(), json!(v));
-    set("everyone");
-    assert!(sees(limited.clone()).await);
-    set("admins");
-    assert!(sees(ADMIN).await && !sees(ANN).await);
-    set("something new");
-    assert!(!sees(ANN).await);
+    // The server decides, whatever kind of profile it is; one that says nothing means no.
+    assert!(sees(ANN).await && sees(ADMIN).await && sees(KID).await);
+    for places in [Some(false), None] {
+        assert!(!sees(P { places, ..ANN }).await && !sees(P { places, ..ADMIN }).await, "{places:?}");
+    }
     let mut fields = serde_json::Map::from_iter([("wittyphotos.latitude".to_owned(), json!(1.0)), ("make".to_owned(), json!("Acme"))]);
     crate::routes::without_place(&mut fields);
     assert_eq!(fields.keys().collect::<Vec<_>>(), ["make"]);

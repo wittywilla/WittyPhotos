@@ -5,6 +5,7 @@ What changed in WittyPhotos, newest first. What changed before it had a reposito
 
 ## 0.8.0-alpha
 
+- **Who sees where photos were taken** is the server's own setting now, for its pages and this module alike. The module's setting for it is gone.
 - **Album pages in every app.** Making, editing and deleting an album, its cover, taking a picture out of it and favourites are on the pages every app draws, for those who may. The Photos page lists the maps and albums of your libraries.
 - **The library page keeps its place.** The tab, the open album or folder and the search are in the page's address, so a reload and Back return to them.
 - **A scan says how far it is:** files looked at, of how many, and pictures found.
