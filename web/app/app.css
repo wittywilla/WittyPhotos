@@ -65,7 +65,7 @@ html:not(.tv-mode) .wp-search { width: clamp(150px, 18vw, 300px); }
 /* Room for the focus ring at the edges. */
 .wp-head :focus-visible, .wp-album:focus-visible .wp-album-img { outline-offset: -3px; }
 @media (max-width: 1099px) {
-  html:not(.tv-mode) .wp-head { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: 'title end' 'tabs tabs'; }
+  html:not(.tv-mode) .wp-head { grid-template-columns: fit-content(45%) minmax(0, 1fr); grid-template-areas: 'title end' 'tabs tabs'; }
   html:not(.tv-mode) .wp-tabs { justify-self: start; }
 }
 .wp-spin { width: 34px; height: 34px; margin: 60px auto; border: 4px solid var(--bg-4); border-top-color: var(--accent); border-radius: 50%; animation: wp-spin 1s linear infinite; }
@@ -149,10 +149,11 @@ html:not(.tv-mode) .wp-search { width: clamp(150px, 18vw, 300px); }
 .wp-rail button:hover, .wp-rail button:focus-visible { background: var(--bg-3); color: var(--fg); }
 @media (max-width: 700px) {
   .wp-rail { display: none; }
-  .wp-search { max-width: none; flex: 1 1 100%; order: 9; }
-  html:not(.tv-mode) .wp-head { grid-template-columns: minmax(0, 1fr); grid-template-areas: 'title' 'end' 'tabs'; }
-  html:not(.tv-mode) .wp-head-end { justify-self: stretch; }
-  html:not(.tv-mode) .wp-search { width: auto; flex: 1 1 0; order: 0; min-width: 0; }
+  html.tv-mode .wp-search { max-width: none; flex: 1 1 100%; order: 9; }
+  html:not(.tv-mode) .wp-head { column-gap: 8px; }
+  html:not(.tv-mode) .wp-head-end { justify-self: stretch; flex-wrap: nowrap; gap: 4px; }
+  html:not(.tv-mode) .wp-search { width: auto; flex: 1 1 0; min-width: 0; }
+  html:not(.tv-mode) .wp-head > h1 { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
 }
 
 /* Albums and folders */
