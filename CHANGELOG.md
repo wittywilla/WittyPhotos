@@ -5,7 +5,8 @@ What changed in WittyPhotos, newest first. What changed before it had a reposito
 
 ## Unreleased
 
-- **The map on a television** is drawn larger and the remote's arrows move between the controls.
+- **The map on a television** is drawn larger, a control has the focus from the start with a clear ring, and the remote's arrows move between them.
+- The viewer offers casting and sharing when the app says it can do them.
 - A downloaded picture without its place keeps only the parts that draw it.
 - The map leaves room for its buttons around the pictures.
 ## 0.8.0-alpha
