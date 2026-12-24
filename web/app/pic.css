@@ -1,8 +1,19 @@
 /* A tile and, when its picture can't be shown, the way to try again. */
 .wp-cell { display: flex; position: relative; min-width: 0; flex: var(--ar) 1 calc(var(--ar) * var(--row)); }
+/* Neighbouring days with one or two pictures share a row, each under its own date. */
+.wp-days { display: flex; flex-wrap: wrap; align-items: flex-start; column-gap: 16px; }
+.wp-days > .wp-day { flex: 0 0 100%; min-width: 0; }
+.wp-days > .wp-day.few { flex: 0 0 auto; max-width: 100%; content-visibility: visible; }
+.wp-day.few h3 { white-space: nowrap; }
+.wp-day.few .wp-grid { flex-wrap: nowrap; }
+.wp-day.few .wp-grid::after { display: none; }
+.wp-day.few .wp-cell { flex: 0 1 auto; width: calc(var(--ar) * var(--row)); }
 /* A phone: every row fills the width, at the pictures' own shape, so one alone is not left narrow. */
 @media (max-width: 700px) {
   .wp-grid:not(.small)::after { display: none; }
+  .wp-days > .wp-day.few { flex: 0 0 100%; }
+  .wp-day.few .wp-grid { flex-wrap: wrap; }
+  .wp-day.few .wp-cell { flex: var(--ar) 1 calc(var(--ar) * var(--row)); width: auto; }
   .wp-cell { --row: 110px !important; }
   .wp-cell > .wp-tile { height: auto; aspect-ratio: var(--ar); max-height: 70vh; }
   .wp-tile .wp-noimg small { display: none; }

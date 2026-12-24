@@ -3,7 +3,7 @@
 // PHO-029: the slideshow's choices, its default and its order; PHO-030: when a live photo moves.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { DEFAULT_SLIDE, SLIDE_SECONDS, nextInShow, slideDelay, toggleSlide } from './slideshow.ts'
+import { DEFAULT_SLIDE, SLIDE_SECONDS, loadedRun, nextAcross, slideDelay, toggleSlide } from './slideshow.ts'
 import { hold, isLive, motionAddress, planFor } from './motion.ts'
 
 test('the choices are 2, 3, 5, 8 and 15 seconds and it starts at 5', () => {
@@ -15,15 +15,24 @@ test('the choices are 2, 3, 5, 8 and 15 seconds and it starts at 5', () => {
   assert.equal(slideDelay(7), 5000, 'anything else is the default')
 })
 
-test('the next picture follows, wraps at the end and skips clips', () => {
-  const l = [{ id: 1, kind: 'photo' }, { id: 2, kind: 'video' }, { id: 3, kind: 'photo' }, { id: 4, kind: 'video' }]
-  assert.equal(nextInShow(l, 1), 3)
-  assert.equal(nextInShow(l, 3), 1, 'back to the first')
-  assert.equal(nextInShow(l, 2), 3, 'from a clip')
-  assert.equal(nextInShow([{ id: 1, kind: 'photo' }], 1), null, 'one picture has nothing to step to')
-  assert.equal(nextInShow([{ id: 1, kind: 'video' }, { id: 2, kind: 'video' }], 1), null)
-  assert.equal(nextInShow([], 1), null)
-  assert.equal(nextInShow(l, 99), 1, 'a picture no longer listed starts over')
+test('the next picture follows through the months, comes round and skips clips', () => {
+  const p = (id, kind = 'photo') => ({ id, kind })
+  const all = [[p(1), p(2, 'video')], [p(3), p(4, 'video')]]
+  assert.deepEqual(nextAcross(all, 1), { id: 3 })
+  assert.deepEqual(nextAcross(all, 3), { id: 1 }, 'back to the first')
+  assert.deepEqual(nextAcross(all, 2), { id: 3 }, 'from a clip')
+  assert.equal(nextAcross([[p(1)]], 1), null, 'one picture has nothing to step to')
+  assert.equal(nextAcross([[p(1, 'video')], [p(2, 'video')]], 1), null)
+  assert.equal(nextAcross(all, 99), null)
+})
+
+test('a month not loaded yet is asked for, never stepped over', () => {
+  const p = (id) => ({ id, kind: 'photo' })
+  assert.deepEqual(nextAcross([[p(1)], undefined, [p(3)]], 1), { load: 1 })
+  assert.deepEqual(nextAcross([undefined, [p(2)]], 2), { load: 0 }, 'the start, before coming round')
+  assert.deepEqual(nextAcross([[p(1), p(2)], undefined], 1), { id: 2 })
+  assert.deepEqual(loadedRun([[p(1)], undefined, [p(3)], [p(4)], undefined], 4), [2, 3])
+  assert.equal(loadedRun([undefined], 4), null)
 })
 
 test('only a photo with a clip beside it is live, and it plays inline only with an address', () => {

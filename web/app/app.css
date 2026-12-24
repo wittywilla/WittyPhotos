@@ -16,6 +16,9 @@
   --r-control: var(--control-radius, var(--radius, 8px));
   --text-2xs: 11px; --text-xs: 12px; --text-sm: 13px; --text-md: 15px; --text-lg: 17px; --text-xl: 20px;
 }
+/* The app's frame has the look's scheme: a page of another one would be given an opaque white ground. */
+:root[data-mode='dark'] { color-scheme: dark; }
+:root[data-mode='light'] { color-scheme: light; }
 * { box-sizing: border-box; }
 html, body { margin: 0; background: transparent; color: var(--fg); font: 15px/1.4 var(--font, system-ui, sans-serif); }
 button, input, select, textarea { font: inherit; color: inherit; }
@@ -142,7 +145,7 @@ html:not(.tv-mode) .wp-searchbox { flex: 0 1 auto; width: clamp(150px, 18vw, 300
 .wp-sub h2 { margin: 0; font-size: var(--text-xl); }
 .wp-sub p { margin: 2px 0 0; }
 .wp-sub .grow { flex: 1; min-width: 180px; }
-.wp-selbar { position: sticky; top: 0; z-index: var(--z-sticky); display: flex; align-items: center; gap: 10px; flex-wrap: wrap; background: var(--bg-3); border-radius: var(--radius); padding: 8px 12px; margin-bottom: 12px; }
+.wp-selbar { position: sticky; top: 0; z-index: var(--z-sticky, 5); display: flex; align-items: center; gap: 10px; flex-wrap: wrap; background: var(--bg-3); border-radius: var(--radius); padding: 8px 12px; margin-bottom: 12px; }
 
 /* Timeline */
 .wp-timeline { display: flex; gap: 12px; align-items: flex-start; }

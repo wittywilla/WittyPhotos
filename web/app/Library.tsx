@@ -13,11 +13,14 @@ import { Pic } from './Pic'
 import { NAV_KEYS, move, type Key } from './gridnav'
 import { flip, range, said } from './selection'
 import { tileWidth } from './sizes'
+import { loadedRun, nextAcross } from './slideshow'
 import { toast } from './toast'
 import { EmptyState, IconCheck, IconClose, IconPlay, IconPlus, IconRefresh, IconTag, LoadError, Spinner } from './ui'
 import Viewer from './Viewer'
 
 const ROW_HEIGHT = 190
+const AHEAD = 5 // pictures left on a side before the next month is loaded
+const FEW = 2 // a day with no more than this shares its row
 
 export default function Library({ lib, libs, me, onPick }: { lib: api.Library; libs: api.Library[]; me: api.Me; onPick: (id: string) => void }) {
   // Where the page is, as the address says it. Another library starts at its own beginning.
@@ -27,7 +30,8 @@ export default function Library({ lib, libs, me, onPick }: { lib: api.Library; l
   }, [lib.id])
   const [place, setPlace] = useState<Place>(opened)
   const { tab, album: albumId, folder, search } = place
-  const [list, setList] = useState<api.Photo[]>([]) // what the viewer can step through
+  const [list, setList] = useState<api.Photo[]>([]) // every picture that is loaded, in order
+  const [show, setShow] = useState<Show | null>(null) // what the viewer can step through
   const [viewId, setViewId] = useState<string | null>(null)
   const [selecting, setSelecting] = useState(false)
   const [selected, setSelected] = useState<Set<string>>(new Set())
@@ -35,9 +39,12 @@ export default function Library({ lib, libs, me, onPick }: { lib: api.Library; l
   const [refresh, setRefresh] = useState(0)
   const bump = () => setRefresh((r) => r + 1)
   const open = useCallback((id: string) => setViewId(id), [])
+  // What the viewer changed is read again once it closes, so the pictures it steps through stay put meanwhile.
+  const changed = useRef(false)
   const closeViewer = () => {
     const last = viewId
     setViewId(null)
+    if (changed.current) { changed.current = false; bump() }
     // Back on the grid, at the picture just seen: where a remote user expects to be.
     setTimeout(() => {
       const tile = document.querySelector<HTMLElement>(`.wp-tile[data-id="${last}"]`)
@@ -145,13 +152,13 @@ export default function Library({ lib, libs, me, onPick }: { lib: api.Library; l
       {tab === 'folders' && folder === null && <FoldersTab lib={lib} onOpen={(f) => go({ tab: 'folders', folder: f })} />}
       {folder !== null && <div className="wp-sub"><button className="btn sm ghost" onClick={() => go({ tab: 'folders' })}>‹ Folders</button><h2>{folder || 'Top folder'}</h2></div>}
       {tab === 'people' && <PeoplePlaces />}
-      {showGrid && <Timeline key={JSON.stringify(filter) + '|' + lib.id + '|' + refresh} lib={lib} filter={filter} open={open} selecting={selecting} selected={selected} toggle={toggle} pickMany={pickMany} longPress={me.canPost ? startSelecting : undefined} onList={setList}
+      {showGrid && <Timeline key={JSON.stringify(filter) + '|' + lib.id + '|' + refresh} lib={lib} filter={filter} open={open} selecting={selecting} selected={selected} toggle={toggle} pickMany={pickMany} longPress={me.canPost ? startSelecting : undefined} onList={setList} viewing={viewId} onShow={setShow}
         empty={tab === 'favorites' ? ['No favorites yet', 'Press the heart on a picture to keep it here.']
           : albumId !== null ? ['This album is empty', me.canPost ? 'Choose Select on the timeline, pick pictures, then Add to album.' : 'Pictures appear here once they are added to the album.']
           : search ? ['Nothing matched', "Try other words: a picture's name, folder or camera."]
           : folder !== null ? ['This folder is empty', ''] : ['No pictures yet', "Pictures appear here from this library's folders, after a scan."]} />}
       </div>
-      {viewId !== null && <Viewer id={viewId} list={list} lib={lib} me={me} onOpen={setViewId} onClose={closeViewer} onChanged={bump} />}
+      {viewId !== null && <Viewer id={viewId} list={show?.list ?? list} next={show?.next ?? null} before={show?.before ?? 0} total={show?.total ?? list.length} lib={lib} me={me} onOpen={setViewId} onClose={closeViewer} onChanged={() => { changed.current = true }} />}
       {adding && <AddToAlbum lib={lib} me={me} ids={[...selected]} onClose={() => setAdding(false)} onDone={() => { setAdding(false); stopSelecting(); bump() }} />}
     </div>
   )
@@ -159,10 +166,12 @@ export default function Library({ lib, libs, me, onPick }: { lib: api.Library; l
 
 // ---------------------------------------------------------------- timeline
 
+type Show = { list: api.Photo[]; next: string | null; before: number; total: number }
+
 type Choosing = { selecting: boolean; selected: Set<string>; toggle: (id: string, shift?: boolean) => void; pickMany: (ids: string[]) => void; longPress?: (id: string) => void }
 
-function Timeline({ lib, filter, open, selecting, selected, toggle, pickMany, longPress, onList, empty }: Choosing & {
-  lib: api.Library; filter: api.Filter; open: (id: string) => void; onList: (l: api.Photo[]) => void; empty: [string, string]
+function Timeline({ lib, filter, open, selecting, selected, toggle, pickMany, longPress, onList, viewing, onShow, empty }: Choosing & {
+  lib: api.Library; filter: api.Filter; open: (id: string) => void; onList: (l: api.Photo[]) => void; viewing: string | null; onShow: (s: Show | null) => void; empty: [string, string]
 }) {
   const [months, setMonths] = useState<api.Month[] | null>(null)
   const [failed, setFailed] = useState(false)
@@ -174,7 +183,8 @@ function Timeline({ lib, filter, open, selecting, selected, toggle, pickMany, lo
     api.months(lib.id, filter).then((m) => { if (live) setMonths(m || []) }).catch(() => { if (live) setFailed(true) })
     return () => { live = false }
   }, [lib.id, filter, tries])
-  const load = useCallback(async (ym: number) => {
+  const loading = useRef(new Map<number, Promise<void>>())
+  const fetchMonth = useCallback(async (ym: number) => {
     const all: api.Photo[] = []
     let cursor = ''
     // A month is at most a few thousand pictures; it arrives in pages.
@@ -185,6 +195,35 @@ function Timeline({ lib, filter, open, selecting, selected, toggle, pickMany, lo
     } while (cursor)
     setLoaded((l) => ({ ...l, [ym]: all }))
   }, [lib.id, filter])
+  // The page and the viewer may both want a month; it is asked for once.
+  const load = useCallback((ym: number) => {
+    let p = loading.current.get(ym)
+    if (!p) {
+      p = fetchMonth(ym).catch((e) => { loading.current.delete(ym); throw e })
+      loading.current.set(ym, p)
+    }
+    return p
+  }, [fetchMonth])
+  // While a picture is open: what comes after it, and the months near it loaded before they are reached.
+  const [again, setAgain] = useState(0) // a month that didn't arrive is asked for again
+  useEffect(() => {
+    if (!months || viewing === null) return onShow(null)
+    const by = months.map((m) => loaded[m.ym])
+    const run = loadedRun(by, viewing)
+    if (!run) return onShow(null)
+    const [a, b] = run
+    const shown = by.slice(a, b + 1).flatMap((m) => m || [])
+    const after = nextAcross(by, viewing)
+    const at = shown.findIndex((p) => p.id === viewing)
+    const want = new Set<number>()
+    if (after && 'load' in after) want.add(after.load)
+    if (at >= shown.length - AHEAD && b + 1 < months.length) want.add(b + 1)
+    if (at < AHEAD && a > 0) want.add(a - 1)
+    let timer: ReturnType<typeof setTimeout> | undefined
+    for (const i of want) load(months[i].ym).catch(() => { timer = setTimeout(() => setAgain((n) => n + 1), 5000) })
+    onShow({ list: shown, next: after && 'id' in after ? after.id : null, before: months.slice(0, a).reduce((n, m) => n + m.count, 0), total: months.reduce((n, m) => n + m.count, 0) })
+    return () => clearTimeout(timer)
+  }, [months, loaded, viewing, load, onShow, again])
   useEffect(() => {
     if (months) onList(months.flatMap((m) => loaded[m.ym] || []))
   }, [months, loaded, onList])
@@ -251,15 +290,15 @@ function MonthSection({ month, photos, load, open, selecting, selected, toggle, 
   return (
     <section className="wp-month" id={`gm-${month.ym}`} ref={ref} aria-label={monthName(month.ym)}>
       <h2 className="wp-month-h"><button className="wp-month-btn" onClick={ask} onFocus={ask}>{monthName(month.ym)}</button><span className="muted">{month.count.toLocaleString()}</span></h2>
-      {!photos ? <div className="wp-month-wait" style={{ height: estimate }} /> : days.map((d) => (
-        <div key={d.day} className="wp-day">
+      {!photos ? <div className="wp-month-wait" style={{ height: estimate }} /> : <div className="wp-days">{days.map((d) => (
+        <div key={d.day} className={'wp-day' + (d.items.length <= FEW && d.items[0].takenAt && !d.items[0].datePrecision ? ' few' : '')}>
           {/* A day has its own heading; a month or a year alone has the section's. */}
           {(!!d.items[0].takenAt && !d.items[0].datePrecision || selecting) && <h3>{d.items[0].takenAt && !d.items[0].datePrecision ? takenDate(d.items[0].takenAt) : null}
             {selecting && <button type="button" className="btn sm ghost wp-day-pick" onClick={() => pickMany(d.items.map((p) => p.id))} aria-label={`${d.items.every((p) => selected.has(p.id)) ? 'Unselect' : 'Select'} all ${d.items.length} on ${takenDate(d.items[0].takenAt, d.items[0].datePrecision)}`}>{d.items.every((p) => selected.has(p.id)) ? 'Unselect day' : 'Select day'}</button>}
           </h3>}
           <div className="wp-grid">{d.items.map((p) => <Tile key={p.id} p={p} open={open} selecting={selecting} on={selected.has(p.id)} toggle={toggle} longPress={longPress} />)}</div>
         </div>
-      ))}
+      ))}</div>}
     </section>
   )
 }

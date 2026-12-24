@@ -15,13 +15,13 @@ import { hold, isLive, motionAddress, planFor } from './motion'
 import { Pic, pics } from './Pic'
 import { fingers, fromMiddle, keep, toggleAt, zoomAt, type View } from './zoom'
 import { viewerWidths } from './sizes'
-import { SLIDE_SECONDS, nextInShow, slideDelay, toggleSlide } from './slideshow'
+import { SLIDE_SECONDS, slideDelay, toggleSlide } from './slideshow'
 import { toast } from './toast'
 import { IconCast, IconClose, IconDownload, IconExternal, IconInfo, IconLeft, IconPause, IconPlay, IconPlus, IconRight } from './ui'
 
 
-export default function Viewer({ id, list, lib, me, onOpen, onClose, onChanged }: {
-  id: string; list: api.Photo[]; lib: api.Library; me: api.Me; onOpen: (id: string) => void; onClose: () => void; onChanged: () => void
+export default function Viewer({ id, list, next: after, before, total, lib, me, onOpen, onClose, onChanged }: {
+  id: string; list: api.Photo[]; next: string | null; before: number; total: number; lib: api.Library; me: api.Me; onOpen: (id: string) => void; onClose: () => void; onChanged: () => void
 }) {
   const [d, setD] = useState<api.PhotoDetail | null>(null)
   const [err, setErr] = useState('')
@@ -60,9 +60,9 @@ export default function Viewer({ id, list, lib, me, onOpen, onClose, onChanged }
   // Slideshow: a stopped one stays put; clips are skipped over.
   useEffect(() => {
     if (!slide) return
-    const t = setTimeout(() => { const n = nextInShow(list, id); if (n !== null) onOpen(n) }, slideDelay(slide))
+    const t = setTimeout(() => { if (after !== null) onOpen(after) }, slideDelay(slide))
     return () => clearTimeout(t)
-  }, [slide, id, next?.id]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [slide, id, after]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // A live photo's motion: inline and muted, from the clip's address. With no clip (the host says so), no Live button.
   const [clip, setClip] = useState<string | null>(null)
@@ -215,10 +215,10 @@ export default function Viewer({ id, list, lib, me, onOpen, onClose, onChanged }
         {prev && <button className="wp-nav prev" onClick={() => onOpen(prev.id)} aria-label="Previous picture"><IconLeft size={32} /></button>}
         {next && <button className="wp-nav next" onClick={() => onOpen(next.id)} aria-label="Next picture"><IconRight size={32} /></button>}
       </div>
-      <div className="sr-only" role="status" aria-live="polite">{i >= 0 ? `Picture ${i + 1} of ${list.length}${title ? `: ${title}` : ''}` : ''}</div>
+      <div className="sr-only" role="status" aria-live="polite">{i >= 0 ? `Picture ${before + i + 1} of ${total}${title ? `: ${title}` : ''}` : ''}</div>
       <div className="wp-v-bar" role="toolbar" aria-label="Picture actions">
         <button className="ibtn" onClick={onClose} aria-label="Close" title="Close (Esc)"><IconClose /></button>
-        <div className="wp-v-title"><b>{title}</b>{d && <span>{takenDate(d.takenAt, d.datePrecision)}{d.takenAt && !d.datePrecision ? `, ${takenTime(d.takenAt)}` : ''}{i >= 0 && list.length > 1 ? ` · ${i + 1} of ${list.length}` : ''}</span>}</div>
+        <div className="wp-v-title"><b>{title}</b>{d && <span>{takenDate(d.takenAt, d.datePrecision)}{d.takenAt && !d.datePrecision ? `, ${takenTime(d.takenAt)}` : ''}{i >= 0 && total > 1 ? ` · ${before + i + 1} of ${total}` : ''}</span>}</div>
         {me.canReact && <button className={'ibtn' + (d?.favorite ? ' on' : '')} onClick={() => void toggleFav()} aria-pressed={!!d?.favorite} aria-label="Favourite" title="Favourite (F)">{d?.favorite ? '♥' : '♡'}</button>}
         {plan === 'inline' && <button className={'btn sm wp-live' + (moving ? ' primary' : '')} onClick={toggleMotion} aria-pressed={moving}
           onPointerDown={() => { held.current = false; buttonHolder.current?.press() }} onPointerUp={() => buttonHolder.current?.release()}
