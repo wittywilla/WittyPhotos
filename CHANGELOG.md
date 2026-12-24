@@ -8,6 +8,8 @@ What changed in WittyPhotos, newest first. What changed before it had a reposito
 - **Pictures without a date no longer land under today.** A picture is dated by what it says itself, else by its file's name, a folder's name or the file's own date, else it is under "Date unknown". A folder that names only a year or a month is shown as that.
 - **A picture that can't be shown says why**, with a way to try again, and the log names it once.
 - **The map on a television** is drawn larger and the remote's arrows move between the controls.
+- **The map on a television** is drawn larger, a control has the focus from the start with a clear ring, and the remote's arrows move between them.
+- The viewer offers casting and sharing when the app says it can do them.
 - A downloaded picture without its place keeps only the parts that draw it.
 - The map leaves room for its buttons around the pictures.
 ## 0.8.0-alpha

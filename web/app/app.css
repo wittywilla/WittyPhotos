@@ -218,8 +218,17 @@ h1, h2, h3 { margin: 0; }
 /* A television: everything half as large again, and a ring that shows from the sofa. Screen heights
    are divided by the same, so what is sized by them still fits. */
 html.tv-mode { zoom: 1.5; }
-html.tv-mode :focus-visible { outline: 4px solid var(--accent) !important; }
-html.tv-mode .wp-pin:focus-visible, html.tv-mode .wp-map-ctl .btn:focus-visible { box-shadow: 0 0 0 7px var(--on-image); }
+/* Read from across the room: the theme's focus colour between two dark lines, so it shows on a
+   button, on the map and on a picture. */
+html.tv-mode { --ring: var(--focus, var(--accent)); --ring-edge: #000; }
+html.tv-mode[data-mode='light'] { --ring-edge: #fff; }
+html.tv-mode :focus { outline: 4px solid var(--ring) !important; outline-offset: 2px !important; box-shadow: 0 0 0 2px var(--ring-edge), 0 0 0 8px var(--ring-edge) !important; }
+/* The list scrolls, which would cut a ring outside its rows, so theirs is drawn inside. */
+html.tv-mode .wp-map-list li button { padding: 10px; }
+html.tv-mode .wp-map-list li button:focus { outline-offset: -6px !important; box-shadow: inset 0 0 0 8px var(--ring-edge) !important; }
+/* A picture covers its box, so its ring is drawn over it. */
+html.tv-mode .wp-tile:focus, html.tv-mode .wp-stage:focus { outline: none !important; box-shadow: none !important; }
+html.tv-mode .wp-tile:focus::after, html.tv-mode .wp-stage:focus::after { content: ''; position: absolute; inset: 0; z-index: 2; border-radius: inherit; pointer-events: none; box-shadow: inset 0 0 0 2px var(--ring-edge), inset 0 0 0 6px var(--ring), inset 0 0 0 8px var(--ring-edge); }
 html.tv-mode .wp-map { height: 44vh; min-height: 240px; }
 html.tv-mode .wp-map-list { max-height: 44vh; }
 html.tv-mode .wp-dialog { max-height: 60vh; }

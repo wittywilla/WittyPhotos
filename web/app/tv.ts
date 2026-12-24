@@ -71,9 +71,26 @@ function onArrow(e: KeyboardEvent) {
   next.scrollIntoView({ block: 'nearest', inline: 'nearest' })
 }
 
+/** Gives a control the focus when none that counts has it: as the view is entered, when a dialog
+ *  opens in front, and when what had the focus has gone. */
+export function keepFocus() {
+  const dialogs = document.querySelectorAll<HTMLElement>('[aria-modal="true"]')
+  const scope = dialogs[dialogs.length - 1] ?? document.body
+  const now = document.activeElement
+  if (now && now !== document.body && scope.contains(now) && !now.matches(':disabled')) return
+  const all = reachable()
+  const first = all.find((el) => el.getBoundingClientRect().bottom > 0) ?? all[0]
+  first?.focus({ preventScroll: true })
+}
+
 /** Sets the page up for a television when the host says it is one. */
 export function tvMode(device: unknown) {
   if (device !== 'tv') return
   document.documentElement.classList.add('tv-mode')
   window.addEventListener('keydown', onArrow)
+  // The page is drawn after its data comes, so watch for the first control.
+  new MutationObserver(keepFocus).observe(document.body, { childList: true, subtree: true })
+  window.addEventListener('focus', keepFocus)
+  window.focus()
+  keepFocus()
 }
