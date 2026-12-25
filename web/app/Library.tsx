@@ -15,7 +15,7 @@ import { flip, range, said } from './selection'
 import { tileWidth } from './sizes'
 import { loadedRun, nextAcross } from './slideshow'
 import { toast } from './toast'
-import { EmptyState, IconCheck, IconClose, IconPlay, IconPlus, IconRefresh, IconTag, LoadError, Spinner } from './ui'
+import { EmptyState, IconCheck, IconClose, IconPlay, IconPlus, IconRefresh, LoadError, Spinner } from './ui'
 import Viewer from './Viewer'
 
 const ROW_HEIGHT = 190
@@ -153,7 +153,6 @@ export default function Library({ lib, libs, me, onPick }: { lib: api.Library; l
       {albumId !== null && <AlbumHeader id={albumId} lib={lib} me={me} onBack={() => go({ tab: 'albums' })} onChanged={bump} />}
       {tab === 'folders' && folder === null && <FoldersTab lib={lib} onOpen={(f) => go({ tab: 'folders', folder: f })} />}
       {folder !== null && <div className="wp-sub"><button className="btn sm ghost" onClick={() => go({ tab: 'folders' })}>‹ Folders</button><h2>{folder || 'Top folder'}</h2></div>}
-      {tab === 'people' && <PeoplePlaces />}
       {showGrid && <Timeline key={JSON.stringify(filter) + '|' + lib.id + '|' + refresh} lib={lib} filter={filter} open={open} selecting={selecting} selected={selected} toggle={toggle} pickMany={pickMany} longPress={me.canPost ? startSelecting : undefined} onList={setList} viewing={viewId} onShow={setShow}
         empty={tab === 'favorites' ? ['No favorites yet', 'Press the heart on a picture to keep it here.']
           : albumId !== null ? ['This album is empty', me.canPost ? 'Choose Select on the timeline, pick pictures, then Add to album.' : 'Pictures appear here once they are added to the album.']
@@ -393,20 +392,6 @@ function FoldersTab({ lib, onOpen }: { lib: api.Library; onOpen: (f: string) => 
   if (!list) return <Spinner />
   if (!list.length) return <EmptyState title="No folders yet" text="Folders show here after the library is scanned." />
   return <div className="wp-album-grid">{list.map((f) => <Cover key={f.folder} id={f.coverId} name={f.folder || 'Top folder'} sub={`${f.count} ${f.count === 1 ? 'item' : 'items'}`} onClick={() => onOpen(f.folder)} />)}</div>
-}
-
-// ---------------------------------------------------------------- local AI placeholder
-
-// Marked plainly as not there yet: nothing here looks at anyone's pictures.
-function PeoplePlaces() {
-  return (
-    <div className="wp-planned" role="note">
-      <span className="wp-planned-tag"><IconTag size={15} /> Planned</span>
-      <h2>People &amp; places need the local AI</h2>
-      <p>Finding the people and places in your photos will come with the local AI: it will run on this machine, and nothing will be sent anywhere. It doesn't exist yet, so nothing here looks at your pictures today.</p>
-      <p className="muted">Pictures with a location already appear on the Map.</p>
-    </div>
-  )
 }
 
 // ---------------------------------------------------------------- scans

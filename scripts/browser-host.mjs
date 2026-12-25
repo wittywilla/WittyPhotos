@@ -61,7 +61,7 @@ window.__log = []
 window.__violations = []
 const params = { library: '7' }
 const answers = {
-  hello: () => ({ api: '7', module: 'wittyphotos', view, params, person: { id: '1', name: 'Alex', admin: true }, device: 'web', platform: 'web', theme: { mode: 'dark', tokens: {} }, locale: 'en' }),
+  hello: () => ({ api: '7', module: 'wittyphotos', view, params, person: { id: '1', name: 'Alex', admin: true }, device: 'web', platform: 'web', theme: { mode: 'dark', tokens: {} }, locale: 'en', can: ['cast'] }),
   call: async (p) => {
     if (p.operation === 'addAlbumItems') window.__log.push(['addAlbumItems', p.path, p.body])
     const r = await fetch('/api/' + p.operation, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(p) })
