@@ -5,6 +5,7 @@ What changed in WittyPhotos, newest first. What changed before it had a reposito
 
 ## Unreleased
 
+- **No tab for what isn't there yet**: "People & places" only said that it was planned.
 - **The pages follow the look**: its colours, corners and font, on a clear ground. The picture viewer stays dark.
 - **Dates come right by themselves**: after an update the module reads the pictures' dates a few at a time, with nobody opening them.
 - **Pictures without a date no longer land under today.** A picture is dated by what it says itself, else by its file's name, a folder's name or the file's own date, else it is under "Date unknown". A folder that names only a year or a month is shown as that.

@@ -256,10 +256,10 @@ try {
   await run("document.querySelector('.wp-playbtn').click()", view)
   await until('the app is asked to play it', async () => /"play"/.test(await hostLog()))
   await run("document.querySelector('.wp-viewer').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))", view)
-  for (const [tab, re] of [['Albums', /Holiday/], ['Folders', /Trips/], ['Favorites', /Jun 10, 2025/], ['People & places', /planned/i]]) {
+  for (const [tab, re] of [['Albums', /Holiday/], ['Folders', /Trips/], ['Favorites', /Jun 10, 2025/]]) {
     await run(`[...document.querySelectorAll('.wp-tabs button')].find((b) => b.textContent === ${JSON.stringify(tab)}).click()`, view)
     await until(`${tab} answers`, async () => re.test(await run('document.body.innerText', view)))
-    await until(`${tab} is in the address`, async () => (await hostLog()).includes(`"navigate",{"view":"timeline","params":{"library":"7","tab":"${tab === 'People & places' ? 'people' : tab.toLowerCase()}"}}`))
+    await until(`${tab} is in the address`, async () => (await hostLog()).includes(`"navigate",{"view":"timeline","params":{"library":"7","tab":"${tab.toLowerCase()}"}}`))
   }
   await shot('albums')
   await run("[...document.querySelectorAll('.wp-tabs button')].find((b) => b.textContent === 'Map').click()", view)

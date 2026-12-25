@@ -5,7 +5,7 @@
 // back to the same place.
 
 /** The tabs, by the names the address has. The map is a view of its own. */
-export const TABS = [['timeline', 'Timeline'], ['albums', 'Albums'], ['favorites', 'Favorites'], ['folders', 'Folders'], ['map', 'Map'], ['people', 'People & places']] as const
+export const TABS = [['timeline', 'Timeline'], ['albums', 'Albums'], ['favorites', 'Favorites'], ['folders', 'Folders'], ['map', 'Map']] as const
 export type Tab = Exclude<(typeof TABS)[number][0], 'map'>
 
 export type Place = {

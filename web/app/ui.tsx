@@ -20,7 +20,6 @@ export const IconImage = svg(<><rect x="3" y="4" width="18" height="16" rx="2" /
 export const IconRefresh = svg(<path d="M20 11a8 8 0 10-2.3 5.6M20 5v6h-6" />)
 export const IconHome = svg(<path d="M4 11l8-7 8 7v9h-5v-6H9v6H4z" />)
 export const IconGlobe = svg(<><circle cx="12" cy="12" r="9" /><path d="M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18" /></>)
-export const IconTag = svg(<path d="M3 12V4h8l10 10-8 8zM7.5 7.5v.5" />)
 export const IconDownload = svg(<path d="M12 4v11M7 11l5 5 5-5M5 20h14" />)
 export const IconCast = svg(<path d="M4 8V6h16v12h-6M4 12a6 6 0 016 6M4 16a2 2 0 012 2M4 20h.5" />)
 export const IconExternal = svg(<path d="M14 4h6v6M20 4l-9 9M18 14v6H4V6h6" />)
