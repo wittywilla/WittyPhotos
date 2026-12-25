@@ -112,6 +112,10 @@ const MIGRATIONS: &[&str] = &[
 	 CREATE INDEX albums_owner ON albums(owner_id);
 	 CREATE INDEX album_items_item ON album_items(item_id);
 	 CREATE INDEX favorites_lib ON favorites(library_id, user_id);",
+    // What was read of pictures' own dates, so each file is read once, and which pictures were
+    // already said to have failed.
+    "CREATE TABLE seen_dates (item_id TEXT PRIMARY KEY, size INTEGER NOT NULL, taken TEXT NOT NULL);
+	 CREATE TABLE warned (item_id TEXT PRIMARY KEY);",
 ];
 
 /// One album's row.
@@ -202,6 +206,26 @@ impl Db {
     pub fn flush(&self) -> Result<(), Error> {
         self.c().query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |_| Ok(())).optional()?;
         Ok(())
+    }
+
+    /// The date read before from a picture's file of this size: empty for a file that has none.
+    pub fn seen_date(&self, item: &str, size: i64) -> Result<Option<String>, Error> {
+        let c = self.c();
+        let mut q = c.prepare_cached("SELECT taken FROM seen_dates WHERE item_id = ? AND size = ?")?;
+        Ok(q.query_row(params![item, size], |r| r.get(0)).optional()?)
+    }
+
+    /// Keeps what a picture's file said.
+    pub fn keep_date(&self, item: &str, size: i64, taken: &str) -> Result<(), Error> {
+        let c = self.c();
+        let mut q = c.prepare_cached("INSERT OR REPLACE INTO seen_dates (item_id, size, taken) VALUES (?, ?, ?)")?;
+        q.execute(params![item, size, taken])?;
+        Ok(())
+    }
+
+    /// True the first time it is asked about a picture: for a warning that is given once.
+    pub fn first_warning(&self, item: &str) -> Result<bool, Error> {
+        Ok(self.c().execute("INSERT OR IGNORE INTO warned (item_id) VALUES (?)", [item])? > 0)
     }
 
     /// The albums of a library an account sees: its own, and the shared ones, by name.

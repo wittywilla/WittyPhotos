@@ -146,6 +146,14 @@ impl Hosting for FakeHost {
         Ok(ids.iter().map(|id| num(id)).filter(|&id| self.server.sees(self.user, id)).map(|id| entry(id, self.server.items[&id])).collect())
     }
 
+    async fn inside_date(&self, _: &Entry) -> Result<Option<String>, Fail> {
+        Ok(None)
+    }
+
+    async fn readable(&self, _: &Entry) -> bool {
+        true
+    }
+
     async fn rescan(&self, library: &str) -> Result<(), Fail> {
         self.server.rescans.lock().unwrap().push(num(library));
         self.server.scans.lock().unwrap().insert(num(library), ScanState { scanning: true, ..ScanState::default() });
@@ -261,6 +269,7 @@ impl TestApp {
             ("GET", ["map"]) => routes::do_map(&host).await,
             ("PUT", ["map", "outline"]) => routes::do_outline(&p, &bytes).await,
             ("GET", ["me"]) => routes::do_me(&host, &who).await,
+            ("GET", ["kept"]) => routes::do_export_kept(&a).await,
             ("GET", ["libraries"]) => routes::do_libraries(&p).await,
             ("GET", ["libraries", id, "scan"]) => routes::do_scan_state(&p, id).await,
             ("POST", ["libraries", id, "scan"]) => routes::do_scan(&p, id).await,
@@ -1463,6 +1472,57 @@ async fn places_are_for_whom_the_server_says() {
     assert_eq!(fields.keys().collect::<Vec<_>>(), ["make"]);
 }
 
+/// Without places, no filter, search or export tells where a picture was taken.
+#[tokio::test]
+async fn no_question_about_a_library_gives_a_place_away() {
+    let ta = TestApp::new();
+    const BLIND: P = P { places: None, ..ANN };
+    let months = |q: &'static str, u: P| {
+        let ta = &ta;
+        async move { ta.call("GET", &format!("/photos/months?library=2{q}"), &u, None).await.1 }
+    };
+    // A box holding nothing narrows for whoever sees places, and not for who doesn't.
+    let empty = "&bbox=-1,-1,0,0";
+    assert_ne!(months(empty, ANN).await, months("", ANN).await);
+    assert_eq!(months(empty, BLIND).await, months("", BLIND).await);
+    let page = |u: P| {
+        let ta = &ta;
+        async move { ta.call("GET", "/photos?library=2&bbox=-1,-1,0,0", &u, None).await.1 }
+    };
+    assert!(!page(BLIND).await["photos"].as_array().unwrap().is_empty());
+    for target in ["/photos?library=2", "/photos?library=2&search=52", "/photos/folders?library=2", "/photos/months?library=2", "/kept"] {
+        let said = ta.call("GET", target, &BLIND, None).await.1.to_string();
+        assert!(!["\"lat\"", "\"lon\"", "latitude", "longitude", "\"alt"].iter().any(|k| said.contains(k)), "{target}: {said}");
+    }
+}
+
+/// The files the module hands out itself lose where they were taken, or aren't handed out.
+#[tokio::test]
+async fn files_are_handed_out_without_a_place() {
+    use http_body_util::BodyExt;
+    let placed = jpeg_with_exif();
+    let mut raw = vec![0, 0, 0, 24];
+    raw.extend(b"ftypcrx ");
+    raw.extend([0; 64]);
+    raw.extend(&placed);
+    let files = FakeFiles(HashMap::from([
+        ("1".to_owned(), vec![placed.clone()]),
+        ("2".to_owned(), vec![b"a kind of file that can't be cleaned".to_vec()]),
+        ("3".to_owned(), vec![raw]),
+    ]));
+    let has_exif = |b: &[u8]| b.windows(6).any(|w| w == b"Exif\0\0") && b.len() >= placed.len();
+    let o = routes::original_for(&files, "1", false).await.unwrap();
+    let bytes = o.body.collect().await.unwrap().to_bytes();
+    assert_eq!(o.len, bytes.len() as u64);
+    assert!(!has_exif(&bytes), "the EXIF block is gone");
+    assert_eq!(routes::original_for(&files, "1", true).await.unwrap().len, placed.len() as u64);
+    assert_eq!(routes::original_for(&files, "2", false).await.err().unwrap().status, 403);
+    let p = routes::preview_for(&files, "3", 0, false).await.unwrap();
+    assert!(!has_exif(&p.body.collect().await.unwrap().to_bytes()));
+    let said = routes::exif_for(&files, "1", 0, false).await.unwrap();
+    assert!(!said.keys().any(|k| ["latitude", "longitude", "altitude"].contains(&k.as_str())), "{said:?}");
+}
+
 /// An album with nothing the person may see isn't named to them.
 #[tokio::test]
 async fn albums_with_nothing_to_see_are_not_listed() {
@@ -1474,4 +1534,25 @@ async fn albums_with_nothing_to_see_are_not_listed() {
     assert!(ta.albums("/albums?library=1", &BOB).await.is_empty());
     assert!(ta.albums("/albums?library=1&item=42", &BOB).await.is_empty());
     assert_eq!(ta.albums("/albums?library=1", &ANN).await.len(), 1, "their own stays");
+}
+
+/// The day the server added a picture is never its date, and the picture's own goes before its name.
+#[tokio::test]
+async fn the_pictures_date_goes_first_and_the_scans_day_never() {
+    use witty::host::ItemFile;
+    let file = ItemFile { index: 0, name: "IMG_20230412_153045.jpg".into(), path: "x".into(), size: 10, ..Default::default() };
+    let mut item = witty::host::Item { id: "5".into(), library: "1".into(), kind: "photo".into(), files: vec![file], ..Default::default() };
+    item.added = "2026-01-01T00:00:00Z".parse().ok();
+    let mut found = [entry_of(&item).unwrap()];
+    let ta = TestApp::new();
+    let db = ta.state.db().unwrap();
+    db.keep_date("5", 10, "1999-02-03T04:05:06").unwrap();
+    let host = FakeHost { server: ta.server.clone(), user: 1 };
+    crate::dates::settle(&host, &db, &mut found, std::time::Instant::now()).await;
+    assert_eq!(found[0].taken, clock_seconds("1999-02-03T04:05:06").unwrap());
+    // Read ahead, with nobody asking: what was read is kept and not read again.
+    assert!(crate::dates::sweep(&host, &db, "1", std::time::Instant::now() + std::time::Duration::from_secs(60)).await.unwrap() > 0);
+    assert_eq!(crate::dates::sweep(&host, &db, "1", std::time::Instant::now()).await.unwrap(), 0);
+    item.files[0].name = "IMG_1.jpg".into();
+    assert_eq!(entry_of(&item).unwrap().taken, 0, "no date is no date");
 }

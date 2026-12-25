@@ -7,6 +7,8 @@
 use crate::model::Fail;
 use crate::pages::ScanState;
 use crate::photos::{Builder, Catalogue, Entry, entry_of};
+use crate::scan::{self, CxFiles};
+use crate::store::Db;
 use serde_json::Value;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::future::Future;
@@ -72,14 +74,22 @@ pub trait Hosting: Send + Sync {
     /// Sets one setting of the person's own.
     fn set_my_setting(&self, key: &str, value: Value) -> impl Future<Output = Result<(), Fail>> + Send;
 
+    /// The date a picture's own file says, if it says one.
+    fn inside_date(&self, e: &Entry) -> impl Future<Output = Result<Option<String>, Fail>> + Send;
+
+    /// Whether the start of a picture's file can be read and is a picture's.
+    fn readable(&self, e: &Entry) -> impl Future<Output = bool> + Send;
+
     /// A library's pictures as the person sees them, read page by page: all of them, or those that
     /// match every one of the words. The most that is read is [`crate::photos::MOST_PICTURES`].
-    fn read_library(&self, library: &str, search: &[String]) -> impl Future<Output = Result<Catalogue, Fail>> + Send {
+    fn read_library(&self, db: &Db, library: &str, search: &[String]) -> impl Future<Output = Result<Catalogue, Fail>> + Send {
         async move {
             let mut b = Builder::default();
             let mut cursor = None;
+            let until = std::time::Instant::now() + crate::dates::BUDGET;
             loop {
-                let (page, next) = self.page(library, cursor).await?;
+                let (mut page, next) = self.page(library, cursor).await?;
+                crate::dates::settle(self, db, &mut page, until).await;
                 for e in page.iter().filter(|e| search.is_empty() || e.matches(search)) {
                     b.add(e);
                 }
@@ -116,7 +126,7 @@ impl CxHost<'_> {
         if ids.is_empty() {
             return Ok(vec![]);
         }
-        let q = ListItemsParams { ids: Some(ids.join(",")), limit: Some(PAGE as i64), ..Default::default() };
+        let q = ListItemsParams { ids: Some(ids.join(",")), limit: Some(PAGE as i64), detail: Some(true), ..Default::default() };
         Ok(self.0.host().list_items(&q).await.map_err(|p| Fail::from_host(&p))?.items)
     }
 }
@@ -165,7 +175,13 @@ impl Hosting for CxHost<'_> {
     }
 
     async fn page(&self, library: &str, cursor: Option<String>) -> Result<(Vec<Entry>, Option<String>), Fail> {
-        let q = ListItemsParams { library: Some(library.to_owned()), limit: Some(PAGE as i64), cursor, ..Default::default() };
+        let q = ListItemsParams {
+            library: Some(library.to_owned()),
+            limit: Some(PAGE as i64),
+            cursor,
+            detail: Some(true),
+            ..Default::default()
+        };
         let page = self.0.host().list_items(&q).await.map_err(|p| Fail::from_host(&p))?;
         Ok((page.items.iter().filter_map(entry_of).collect(), page.next))
     }
@@ -175,6 +191,14 @@ impl Hosting for CxHost<'_> {
         // In the order asked, whatever order the host answers in.
         let mut by_id: HashMap<&str, &Item> = found.iter().map(|i| (i.id.as_str(), i)).collect();
         Ok(ids.iter().filter_map(|id| by_id.remove(id.as_str())).filter_map(entry_of).collect())
+    }
+
+    async fn inside_date(&self, e: &Entry) -> Result<Option<String>, Fail> {
+        scan::inside_date(&CxFiles { cx: self.0, as_module: false }, &e.id, u64::try_from(e.size).unwrap_or(0), &e.file_name, e.video).await
+    }
+
+    async fn readable(&self, e: &Entry) -> bool {
+        scan::readable(&CxFiles { cx: self.0, as_module: false }, &e.id, u64::try_from(e.size).unwrap_or(0), &e.file_name).await
     }
 
     async fn rescan(&self, library: &str) -> Result<(), Fail> {

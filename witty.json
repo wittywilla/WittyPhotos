@@ -12,6 +12,7 @@
   "server": ">=0.10.0-alpha <0.11.0",
   "summary": "Photo libraries: what a photo says about itself (RAW files too), albums, and the map.",
   "description": "docs/description.md",
+  "icon": "icon.svg",
   "categories": [
     "photos"
   ],
@@ -56,6 +57,17 @@
   "routes": "api.json",
   "settings": "settings.json",
   "extends": {
+    "jobs": [
+      {
+        "id": "dates",
+        "label": "Read photos' dates",
+        "process": "main",
+        "every": "1h",
+        "after": "30s",
+        "timeout": "10m",
+        "byHand": true
+      }
+    ],
     "scan": {
       "libraryKinds": [
         "photos"

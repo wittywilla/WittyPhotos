@@ -15,15 +15,33 @@ export const toggleSlide = (seconds: number) => (seconds ? 0 : DEFAULT_SLIDE)
 export const slideDelay = (seconds: number) => (SLIDE_SECONDS.includes(seconds) ? seconds : DEFAULT_SLIDE) * 1000
 
 /**
- * The picture after `id`: the next in the list, or the first once the end is reached. A clip is
- * skipped over (it plays in the app's player, which a slideshow does not wait for). Null when
- * there is nothing else to show.
+ * The picture after `id` through the months in order, then round to the start; a clip is skipped
+ * over (it plays in the app's player, which a slideshow does not wait for). `months` holds each
+ * month's pictures, or nothing while it hasn't been loaded: then that month is the one to load.
+ * Null when there is nothing else to show.
  */
-export function nextInShow<T extends { id: string; kind: string }>(list: T[], id: string): string | null {
-  const at = list.findIndex((p) => p.id === id)
-  for (let n = 1; n <= list.length; n++) {
-    const p = list[(at + n + list.length) % list.length]
-    if (p.kind !== 'video' && p.id !== id) return p.id
+export function nextAcross<T extends { id: string; kind: string }>(months: (T[] | undefined)[], id: string): { id: string } | { load: number } | null {
+  const at = months.findIndex((m) => m?.some((p) => p.id === id))
+  if (at < 0) return null
+  for (let n = 0; n <= months.length; n++) {
+    const k = (at + n) % months.length
+    const m = months[k]
+    if (!m) return { load: k }
+    const here = m.findIndex((p) => p.id === id)
+    // The month it is in is looked at twice: after it at the start, before it on coming round.
+    const part = k !== at ? m : n === 0 ? m.slice(here + 1) : m.slice(0, here)
+    const p = part.find((x) => x.kind !== 'video')
+    if (p) return { id: p.id }
   }
   return null
+}
+
+/** The loaded months on both sides of the one holding `id` with none left out, as [first, last]; null when none holds it. */
+export function loadedRun<T extends { id: string }>(months: (T[] | undefined)[], id: string): [number, number] | null {
+  const at = months.findIndex((m) => m?.some((p) => p.id === id))
+  if (at < 0) return null
+  let a = at, b = at
+  while (a > 0 && months[a - 1]) a--
+  while (b + 1 < months.length && months[b + 1]) b++
+  return [a, b]
 }

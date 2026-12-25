@@ -71,7 +71,14 @@
                 "cardStyle": "photo",
                 "empty": "message",
                 "emptyText": "No photos yet. Put pictures in this library's folders and scan it.",
-                "showTitles": false
+                "showTitles": false,
+                "emptyAction": {
+                  "label": "Open the library scan",
+                  "to": "/page/wittyphotos-admin",
+                  "when": {
+                    "admin": true
+                  }
+                }
               },
               "source": {
                 "library": "$library",
@@ -90,6 +97,49 @@
       "description": "Every photo library together, newest first, then the albums and favourites in each, and the way to each library's map and albums.",
       "sections": [
         {
+          "id": "none",
+          "component": "Notice",
+          "props": {
+            "text": "There is no photo library yet. An administrator adds one, and its pictures appear here.",
+            "tone": "info"
+          },
+          "when": {
+            "not": {
+              "hasLibrary": "photos"
+            },
+            "admin": false
+          }
+        },
+        {
+          "id": "none-admin",
+          "component": "Notice",
+          "props": {
+            "text": "There is no photo library yet. Add one, choose Photos as its kind and the folders your pictures are in.",
+            "tone": "info"
+          },
+          "when": {
+            "not": {
+              "hasLibrary": "photos"
+            },
+            "admin": true
+          }
+        },
+        {
+          "id": "add-library",
+          "component": "Button",
+          "props": {
+            "label": "Add a photo library",
+            "icon": "plus",
+            "to": "/settings/libraries"
+          },
+          "when": {
+            "not": {
+              "hasLibrary": "photos"
+            },
+            "admin": true
+          }
+        },
+        {
           "id": "recent",
           "component": "Shelf",
           "props": {
@@ -99,7 +149,14 @@
             "showTitles": false,
             "title": "{each}",
             "empty": "message",
-            "emptyText": "No pictures yet. Put pictures in this library's folders and scan it."
+            "emptyText": "No pictures yet. Put pictures in this library's folders and scan it.",
+            "emptyAction": {
+              "label": "Open the library scan",
+              "to": "/page/wittyphotos-admin",
+              "when": {
+                "admin": true
+              }
+            }
           },
           "source": {
             "library": "$each",
@@ -369,7 +426,14 @@
                 "cardStyle": "photo",
                 "empty": "message",
                 "emptyText": "No photos yet. Put pictures in this library's folders and scan it.",
-                "showTitles": false
+                "showTitles": false,
+                "emptyAction": {
+                  "label": "Open the library scan",
+                  "to": "/page/wittyphotos-admin",
+                  "when": {
+                    "admin": true
+                  }
+                }
               },
               "source": {
                 "library": "$item",

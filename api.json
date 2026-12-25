@@ -1648,6 +1648,59 @@
         }
       }
     },
+    "/photos/{id}/picture": {
+      "get": {
+        "operationId": "getPictureState",
+        "summary": "Why a picture can't be shown.",
+        "description": "Asked by a tile whose picture didn't arrive: `making` while a scan of its library runs, `unreadable` when its file can't be read or isn't a picture, else `none` (the server has no picture of it). The last two are logged as a warning, once for each picture.",
+        "x-witty-auth": "user",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "The picture's id.",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Why.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PictureState"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Nobody is signed in.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such picture, or not this person's to see.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/photos/{id}/original": {
       "get": {
         "operationId": "getOriginal",
@@ -1873,6 +1926,22 @@
   },
   "components": {
     "schemas": {
+    "PictureState": {
+      "type": "object",
+      "required": [
+        "why"
+      ],
+      "properties": {
+        "why": {
+          "type": "string",
+          "enum": [
+            "making",
+            "unreadable",
+            "none"
+          ]
+        }
+      }
+    },
       "KeptTaken": {"type": "object", "properties": {"taken": {"type": "integer"}}},
       "Kept": {"type": "object", "required": ["items"], "properties": {"items": {"type": "object", "description": "By item id: `favourite` and `albums` (docs/DATA.md)."}}},
       "Album": {

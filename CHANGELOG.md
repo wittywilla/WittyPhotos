@@ -3,8 +3,24 @@
 What changed in WittyPhotos, newest first. What changed before it had a repository of its own is in the
 [WittyMediaServer changelog](https://github.com/wittywilla/WittyMediaServer/blob/master/CHANGELOG.md).
 
+## Unreleased
+
+- **The pages follow the look**: its colours, corners and font, on a clear ground. The picture viewer stays dark.
+- **Dates come right by themselves**: after an update the module reads the pictures' dates a few at a time, with nobody opening them.
+- **Pictures without a date no longer land under today.** A picture is dated by what it says itself, else by its file's name, a folder's name or the file's own date, else it is under "Date unknown". A folder that names only a year or a month is shown as that.
+- **The remote works in the photos on a television**: once in the view, the arrows move through the tabs, the search and the pictures.
+- **On a phone the photos fill the width**, a picture alone in its day included.
+- **The library's first row** has the title where the app's own pages have it and leaves room for the page's buttons; search is an icon where there is no room for it.
+- **The module's warnings reach the server's log**, which they didn't before.
+- **A picture that can't be shown says why**, with a way to try again, and the log names it once.
+- **The map on a television** is drawn larger and the remote's arrows move between the controls.
+- **The map on a television** is drawn larger, a control has the focus from the start with a clear ring, and the remote's arrows move between them.
+- The viewer offers casting and sharing when the app says it can do them.
+- A downloaded picture without its place keeps only the parts that draw it.
+- The map leaves room for its buttons around the pictures.
 ## 0.8.0-alpha
 
+- **With no photo library, Photos says so**, and an administrator has a button to add one. An empty library offers an administrator its scan.
 - **Who sees where photos were taken** is the server's own setting now, for its pages and this module alike. The module's setting for it is gone.
 - **Album pages in every app.** Making, editing and deleting an album, its cover, taking a picture out of it and favourites are on the pages every app draws, for those who may. The Photos page lists the maps and albums of your libraries.
 - **The library page keeps its place.** The tab, the open album or folder and the search are in the page's address, so a reload and Back return to them.

@@ -6,4 +6,4 @@ import { boot } from './Shell'
 import Library from './Library'
 import './app.css'
 
-void boot((lib, libs, me, pick) => <Library key={lib.id} lib={lib} libs={libs} me={me} onPick={pick} />)
+void boot((lib, libs, me, pick) => <Library key={lib.id} lib={lib} libs={libs} me={me} onPick={pick} />, { tv: true })

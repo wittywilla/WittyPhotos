@@ -23,7 +23,9 @@ function MapPage({ lib, me }: { lib: api.Library; me: api.Me }) {
     <div className="wp-lib">
       <header className="wp-head">
         <h1>{lib.name}</h1>
-        <div className="wp-actions-bar"><button className="btn sm" onClick={() => void host().navigate({ view: 'timeline', params: { library: lib.id } })}>Timeline</button></div>
+        <div className="wp-head-end">
+          <div className="wp-actions-bar"><button className="btn sm" onClick={() => void host().navigate({ view: 'timeline', params: { library: lib.id } })}>Timeline</button></div>
+        </div>
       </header>
       <PhotoMap key={lib.id} lib={lib} onOpen={setViewId} onList={setList} />
       {viewId !== null && <Viewer key={viewId} id={viewId} list={list} lib={lib} me={me} onOpen={setViewId} onClose={() => setViewId(null)} onChanged={() => {}} />}
@@ -31,4 +33,4 @@ function MapPage({ lib, me }: { lib: api.Library; me: api.Me }) {
   )
 }
 
-void boot((lib, _libs, me) => <MapPage lib={lib} me={me} />)
+void boot((lib, _libs, me) => <MapPage lib={lib} me={me} />, { tv: true })

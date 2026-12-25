@@ -7,6 +7,7 @@ import { createRoot } from 'react-dom/client'
 import * as api from './api'
 import { host, start, why } from './bridge'
 import { applyTheme, type Theme } from './theme'
+import { tvMode } from './tv'
 import { EmptyState, Spinner } from './ui'
 
 /** The library the host opened the view for: `params.library`, else the first the person has. */
@@ -37,11 +38,12 @@ function Shell({ children }: { children: View }) {
 }
 
 /** Starts a view in the page's own root. */
-export async function boot(view: View) {
+export async function boot(view: View, { tv = false }: { tv?: boolean } = {}) {
   const root = createRoot(document.getElementById('root')!)
   try {
     const h = await start()
     applyTheme(h.hello.theme)
+    if (tv) tvMode(h.hello.device)
     h.on('theme.changed', (p: unknown) => applyTheme(((p as { theme?: Theme } | undefined)?.theme ?? p) as Theme))
     root.render(<Shell>{view}</Shell>)
   } catch (e) {
