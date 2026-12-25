@@ -10,7 +10,7 @@
       "kind": "library",
       "title": "{library}",
       "icon": "photo",
-      "description": "A photo library: WittyPhotos' timeline view (timeline, albums, favourites, folders, viewer) where the app can draw web views; elsewhere a way to make an album, the albums, the favourites, then every photo, newest first.",
+      "description": "A photo library: WittyPhotos' timeline view (timeline, albums, favorites, folders, viewer) where the app can draw web views; elsewhere a way to make an album, the albums, the favorites, then every photo, newest first.",
       "match": {
         "libraryKind": "photos"
       },
@@ -57,7 +57,7 @@
                 "empty": "hide",
                 "seeAll": "never",
                 "showTitles": false,
-                "title": "Favourites"
+                "title": "Favorites"
               },
               "source": {
                 "library": "$library",
@@ -94,7 +94,7 @@
       "kind": "photos",
       "title": "Photos",
       "icon": "photo",
-      "description": "Every photo library together, newest first, then the albums and favourites in each, and the way to each library's map and albums.",
+      "description": "Every photo library together, newest first, then the albums and favorites in each, and the way to each library's map and albums.",
       "sections": [
         {
           "id": "none",
@@ -197,7 +197,7 @@
             "empty": "hide",
             "seeAll": "never",
             "showTitles": false,
-            "title": "Favourites in {each}"
+            "title": "Favorites in {each}"
           },
           "source": {
             "library": "$each",
@@ -579,7 +579,7 @@
     },
     {
       "type": "wittyphotos.favorites",
-      "label": "Favourite photos",
+      "label": "Favorite photos",
       "description": "The pictures the person keeps under the heart in a photo library, the newest kept first.",
       "icon": "heart",
       "category": "library",
@@ -597,7 +597,7 @@
       ],
       "cardStyle": "photo",
       "paged": true,
-      "title": "Favourites"
+      "title": "Favorites"
     },
     {
       "type": "wittyphotos.albumTools",
@@ -749,13 +749,13 @@
     },
     {
       "op": "wittyphotos:favorite",
-      "label": "Favourite a photo",
+      "label": "Favorite a photo",
       "description": "Keeps the picture (item) under the person's heart, or lets it go.",
       "params": [
         {
           "name": "on",
           "type": "bool",
-          "label": "Favourite",
+          "label": "Favorite",
           "required": true
         }
       ]

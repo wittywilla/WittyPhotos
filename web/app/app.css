@@ -272,6 +272,11 @@ html:not(.tv-mode) .wp-searchbox { flex: 0 1 auto; width: clamp(150px, 18vw, 300
 /* A television: everything half as large again, and a ring that shows from the sofa. Screen heights
    are divided by the same, so what is sized by them still fits. */
 html.tv-mode { zoom: 1.5; }
+/* Room for the focus ring. */
+html.tv-mode .wp-lib { padding: 10px 12px 40px; }
+/* What is drawn only near the screen is cut at its padding: room for the ring inside it. */
+html.tv-mode .wp-month { margin: 0 -10px 16px; padding: 10px; }
+html.tv-mode .wp-month-btn, html.tv-mode .wp-tile { scroll-margin: 24px; }
 /* Nothing under 22 px of a 1080 screen: dates and years 25, tabs and buttons 29 (each drawn half as large again). */
 html.tv-mode { --text-2xs: 15px; --text-xs: 15px; --text-sm: 15px; --text-md: 17px; --text-lg: 19.5px; --text-xl: 21px; }
 html.tv-mode .seg button, html.tv-mode .btn, html.tv-mode .btn.sm, html.tv-mode .input, html.tv-mode .select, html.tv-mode .select.sm { font-size: 19.5px; }
@@ -292,3 +297,10 @@ html.tv-mode .wp-map-list { max-height: 44vh; }
 html.tv-mode .wp-dialog { max-height: 60vh; }
 /* The arrows step on the picture, so the pointer's step buttons are not drawn. */
 html.tv-mode .wp-nav { display: none; }
+
+/* A finger needs 44 px. */
+@media (pointer: coarse) {
+  .btn, .btn.sm, .seg button, .input, .select, .select.sm { min-width: 44px; min-height: 44px; }
+  .btn { justify-content: center; }
+  .btn.icon, .ibtn { min-width: 44px; min-height: 44px; }
+}

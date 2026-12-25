@@ -4,7 +4,7 @@ Photo libraries with a timeline, albums and a map: a plain Rust library (`crates
 
 The Rust version is in the making and untested: don't rely on it yet.
 
-## Licence
+## License
 
 GNU Affero General Public License v3.0 (or later): see [LICENSE](LICENSE) and [NOTICE](NOTICE). If you redistribute it or build on it, please keep the NOTICE attribution.
 

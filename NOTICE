@@ -13,4 +13,4 @@ NOTICE file, in documentation, or in an "About" display.
 
 The photo map's outline of the land (web/assets/world-land.txt, made by
 scripts/world-land.py) is drawn from Natural Earth (public domain) through
-the world-atlas package (ISC licence, Mike Bostock).
+the world-atlas package (ISC license, Mike Bostock).

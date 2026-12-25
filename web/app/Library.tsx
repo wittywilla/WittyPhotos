@@ -367,7 +367,7 @@ function Tile({ p, open, selecting, on, toggle, longPress }: { p: api.Photo; ope
   return (
     <div className="wp-cell" style={{ '--ar': a, '--row': `${ROW_HEIGHT}px` } as CSSProperties}>
     <button type="button" data-id={p.id} className={'wp-tile' + (on ? ' on' : '')} aria-pressed={selecting ? on : undefined}
-      aria-label={`${p.kind === 'video' ? 'Video' : 'Picture'} ${p.title}, ${takenDate(p.takenAt, p.datePrecision)}${p.raw ? ', RAW' : ''}${p.favorite ? ', favourite' : ''}`}
+      aria-label={`${p.kind === 'video' ? 'Video' : 'Picture'} ${p.title}, ${takenDate(p.takenAt, p.datePrecision)}${p.raw ? ', RAW' : ''}${p.favorite ? ', favorite' : ''}`}
       onPointerDown={down} onPointerUp={cancel} onPointerLeave={cancel} onPointerCancel={cancel} onContextMenu={(e) => { if (longPress && !selecting) e.preventDefault() }}
       onClick={(e) => { if (pressed.current) { pressed.current = false; return } if (selecting) toggle(p.id, e.shiftKey); else open(p.id) }}>
       <Pic id={p.id} width={tileWidth(a, ROW_HEIGHT, window.devicePixelRatio)} turn={turn} onFailed={setFailed} />

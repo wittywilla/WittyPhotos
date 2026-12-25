@@ -294,7 +294,7 @@ impl<H: Hosting> Pages<'_, H> {
     /// PUT /photos/{id}/favorite {on}
     pub async fn favorite(&self, id: &str, body: &[u8]) -> Result<bool, Fail> {
         if self.who.kind == "guest" {
-            return Err(Fail::new(403, "PHOTOS403", "a guest can't keep favourites"));
+            return Err(Fail::new(403, "PHOTOS403", "a guest can't keep favorites"));
         }
         let id = host_id(id).ok_or_else(Fail::not_found)?;
         let on = read_json::<FavoriteBody>(body).ok_or_else(|| Fail::bad("say {\"on\": true} or {\"on\": false}"))?.on;
