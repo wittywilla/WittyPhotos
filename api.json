@@ -1088,7 +1088,7 @@
             "name": "favorites",
             "in": "query",
             "required": false,
-            "description": "1: only the person's favourites.",
+            "description": "1: only the person's favorites.",
             "schema": {
               "type": "string"
             }
@@ -1199,7 +1199,7 @@
             "name": "favorites",
             "in": "query",
             "required": false,
-            "description": "1: only the person's favourites.",
+            "description": "1: only the person's favorites.",
             "schema": {
               "type": "string"
             }
@@ -1616,7 +1616,7 @@
             }
           },
           "403": {
-            "description": "A guest can't keep favourites.",
+            "description": "A guest can't keep favorites.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -1818,7 +1818,7 @@
     "/kept": {
       "get": {
         "operationId": "exportKept",
-        "summary": "Favourites and own albums, to take elsewhere.",
+        "summary": "Favorites and own albums, to take elsewhere.",
         "description": "Only of pictures the person may see now.",
         "x-witty-auth": "user",
         "x-witty-max-answer": "32MB",

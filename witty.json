@@ -19,7 +19,7 @@
   "permissions": [
     {
       "capability": "data",
-      "why": "Keeps the albums and favourites in a database of its own."
+      "why": "Keeps the albums and favorites in a database of its own."
     },
     {
       "capability": "library.read",

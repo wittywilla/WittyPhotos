@@ -148,7 +148,7 @@ fn photo_card(id: &str, info: Option<&ItemInfo>, actions: Vec<Value>) -> Row {
 
 /// The heart, as a card's button.
 fn heart(id: &str, on: bool) -> Value {
-    let label = if on { "Remove from favourites" } else { "Add to favourites" };
+    let label = if on { "Remove from favorites" } else { "Add to favorites" };
     json!({"id": "favorite", "label": label, "icon": "heart", "action": command("favorite", id, json!({"on": !on}))})
 }
 
@@ -360,9 +360,9 @@ pub async fn run<H: Hosting>(p: &Pages<'_, H>, name: &str, req: &CommandRequest)
             Ok(Answer::refresh().with_message("Removed from the album", "success"))
         }
         "favorite" => {
-            let on = req.params.get("on").and_then(Value::as_bool).ok_or_else(|| Fail::bad("say whether it is a favourite"))?;
+            let on = req.params.get("on").and_then(Value::as_bool).ok_or_else(|| Fail::bad("say whether it is a favorite"))?;
             p.favorite(&item, &body(json!({"on": on}))).await?;
-            Ok(Answer::refresh().with_message(if on { "Added to your favourites" } else { "Removed from your favourites" }, "success"))
+            Ok(Answer::refresh().with_message(if on { "Added to your favorites" } else { "Removed from your favorites" }, "success"))
         }
         _ => Err(Fail::not_found()),
     }

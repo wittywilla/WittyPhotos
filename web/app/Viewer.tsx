@@ -219,7 +219,7 @@ export default function Viewer({ id, list, next: after, before, total, lib, me, 
       <div className="wp-v-bar" role="toolbar" aria-label="Picture actions">
         <button className="ibtn" onClick={onClose} aria-label="Close" title="Close (Esc)"><IconClose /></button>
         <div className="wp-v-title"><b>{title}</b>{d && <span>{takenDate(d.takenAt, d.datePrecision)}{d.takenAt && !d.datePrecision ? `, ${takenTime(d.takenAt)}` : ''}{i >= 0 && total > 1 ? ` · ${before + i + 1} of ${total}` : ''}</span>}</div>
-        {me.canReact && <button className={'ibtn' + (d?.favorite ? ' on' : '')} onClick={() => void toggleFav()} aria-pressed={!!d?.favorite} aria-label="Favourite" title="Favourite (F)">{d?.favorite ? '♥' : '♡'}</button>}
+        {me.canReact && <button className={'ibtn' + (d?.favorite ? ' on' : '')} onClick={() => void toggleFav()} aria-pressed={!!d?.favorite} aria-label="Favorite" title="Favorite (F)">{d?.favorite ? '♥' : '♡'}</button>}
         {plan === 'inline' && <button className={'btn sm wp-live' + (moving ? ' primary' : '')} onClick={toggleMotion} aria-pressed={moving}
           onPointerDown={() => { held.current = false; buttonHolder.current?.press() }} onPointerUp={() => buttonHolder.current?.release()}
           onPointerLeave={() => buttonHolder.current?.release()} onPointerCancel={() => buttonHolder.current?.release()}

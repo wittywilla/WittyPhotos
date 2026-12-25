@@ -239,9 +239,9 @@ pub async fn do_export_kept<H: Hosting>(a: &Albums<'_, H>) -> Done {
 pub async fn do_import_kept<H: Hosting>(a: &Albums<'_, H>, body: &[u8]) -> Done {
     limit(body, kept::MAX_KEPT)?;
     if a.who.kind == "guest" {
-        return Err(Fail::new(403, "PHOTOS403", "a guest can't keep favourites"));
+        return Err(Fail::new(403, "PHOTOS403", "a guest can't keep favorites"));
     }
-    let items = kept::read(body).ok_or_else(|| Fail::bad("that isn't a document of favourites and albums"))?;
+    let items = kept::read(body).ok_or_else(|| Fail::bad("that isn't a document of favorites and albums"))?;
     let ids: Vec<String> = items.keys().cloned().collect();
     let visible = a.visible("", &ids).await?;
     let most = (!a.who.admin).then_some(a.max_albums);
