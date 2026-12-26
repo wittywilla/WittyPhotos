@@ -10,7 +10,7 @@
   "statusNote": "Uploading from the page and the server's own share sheet aren't there: a module's page can't add a file to a library or open the share sheet, so sharing opens the picture in the app. A live photo's clip shows only when the server's own scan pairs it.",
   "api": "7",
   "server": ">=0.10.0-alpha <0.11.0",
-  "summary": "Photo libraries: what a photo says about itself (RAW files too), albums, and the map.",
+  "summary": "Browse your photos by date, folder, album or map, camera RAW files too",
   "description": "docs/description.md",
   "icon": "icon.svg",
   "categories": [
@@ -19,23 +19,23 @@
   "permissions": [
     {
       "capability": "data",
-      "why": "Keeps the albums and favorites in a database of its own."
+      "why": "To keep your albums and favorites."
     },
     {
       "capability": "library.read",
-      "why": "Lists the photo libraries and the pictures in them for each person, so the timeline, folders, albums and map show no one more than the library does, and says how far a scan has got."
+      "why": "To show each person only the photos they may see, and how far a scan has got."
     },
     {
       "capability": "library.write",
-      "why": "Asks the server to scan a photo library again when an administrator presses Scan on its page. It changes nothing else."
+      "why": "To let an administrator scan a photo library from its page."
     },
     {
       "capability": "media.read",
-      "why": "Reads the start of a photo's file for what it says about itself, and the JPEG a camera RAW file carries."
+      "why": "To get the date, camera and place from a photo, and to show camera RAW files."
     },
     {
       "capability": "users.read",
-      "why": "Shows the name of the person who shared an album, and offers sharing only when there is someone to share with."
+      "why": "To show who shared an album, and offer sharing when there's someone to share with."
     }
   ],
   "processes": {
