@@ -384,7 +384,7 @@ export default function PhotoMap({ lib, onOpen, onList }: { lib: api.Library; on
         )}
         {answer?.truncated && <p className="wp-map-note muted">There are too many places to show at once here. Zoom in to see them all.</p>}
       </div>
-      <section className="wp-map-list" aria-labelledby={`${ids}-list`}>
+      {total > 0 && <section className="wp-map-list" aria-labelledby={`${ids}-list`}>
         <h2 id={`${ids}-list`}>{inView.length ? `${inView.length} ${inView.length === 1 ? 'place' : 'places'} in view` : 'Places in view'}</h2>
         {first && total > 0 && !inView.length && <p className="muted">No pictures here. <button type="button" className="btn sm ghost" onClick={fitAll}>Show every picture</button></p>}
         <ul data-nav-group>
@@ -398,7 +398,7 @@ export default function PhotoMap({ lib, onOpen, onList }: { lib: api.Library; on
           ))}
         </ul>
         {inView.length > shownInList.length && <p className="muted">And {inView.length - shownInList.length} more. Zoom in to see them.</p>}
-      </section>
+      </section>}
       {area && (
         <section className="wp-map-area" aria-labelledby={`${ids}-area`}>
           <div className="wp-sub">

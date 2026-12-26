@@ -70,15 +70,16 @@
               "props": {
                 "cardStyle": "photo",
                 "empty": "message",
-                "emptyText": "No photos yet. Put pictures in this library's folders and scan it.",
+                "emptyText": "No pictures yet",
                 "showTitles": false,
                 "emptyAction": {
-                  "label": "Open the library scan",
-                  "to": "/page/wittyphotos-admin",
+                  "label": "Open Libraries",
+                  "to": "/settings/libraries",
                   "when": {
                     "admin": true
                   }
-                }
+                },
+                "emptyHint": "Pictures show here once they are in this library's folders and the library has been scanned."
               },
               "source": {
                 "library": "$library",
@@ -100,7 +101,7 @@
           "id": "none",
           "component": "Notice",
           "props": {
-            "text": "There is no photo library yet. An administrator adds one, and its pictures appear here.",
+            "text": "Your pictures show here, newest first, once an administrator adds a photo library.",
             "tone": "info"
           },
           "when": {
@@ -114,7 +115,7 @@
           "id": "none-admin",
           "component": "Notice",
           "props": {
-            "text": "There is no photo library yet. Add one, choose Photos as its kind and the folders your pictures are in.",
+            "text": "Photos shows the pictures from your photo libraries: newest first, in albums and on a map. To start, add a library: choose Photos as its kind, then the folders your pictures are in.",
             "tone": "info"
           },
           "when": {
@@ -130,7 +131,8 @@
           "props": {
             "label": "Add a photo library",
             "icon": "plus",
-            "to": "/settings/libraries"
+            "to": "/settings/libraries",
+            "variant": "primary"
           },
           "when": {
             "not": {
@@ -149,14 +151,15 @@
             "showTitles": false,
             "title": "{each}",
             "empty": "message",
-            "emptyText": "No pictures yet. Put pictures in this library's folders and scan it.",
+            "emptyText": "No pictures yet",
             "emptyAction": {
-              "label": "Open the library scan",
-              "to": "/page/wittyphotos-admin",
+              "label": "Open Libraries",
+              "to": "/settings/libraries",
               "when": {
                 "admin": true
               }
-            }
+            },
+            "emptyHint": "Pictures show here once they are in this library's folders and the library has been scanned."
           },
           "source": {
             "library": "$each",
@@ -167,6 +170,9 @@
             "kinds": [
               "photos"
             ]
+          },
+          "when": {
+            "hasLibrary": "photos"
           }
         },
         {
@@ -187,6 +193,9 @@
             "kinds": [
               "photos"
             ]
+          },
+          "when": {
+            "hasLibrary": "photos"
           }
         },
         {
@@ -208,6 +217,9 @@
             "kinds": [
               "photos"
             ]
+          },
+          "when": {
+            "hasLibrary": "photos"
           }
         },
         {
@@ -226,7 +238,7 @@
     {
       "id": "wittyphotos-albums",
       "kind": "custom",
-      "title": "{title}",
+      "title": "{name}",
       "icon": "collection",
       "description": "A photo library's albums on every app: the person's own and the shared ones, each opening its pictures, and a way to make one. Opened with ?item=<library id>&name=<its name>.",
       "scope": "wittyphotos",
@@ -260,7 +272,7 @@
     {
       "id": "wittyphotos-album",
       "kind": "custom",
-      "title": "{title}",
+      "title": "{name}",
       "icon": "photo",
       "description": "One album's pictures on every app, newest added first, each opening as in its library; its owner changes or deletes it here. Opened with ?item=<album id>&name=<its name>.",
       "scope": "wittyphotos",
@@ -295,7 +307,7 @@
     {
       "id": "wittyphotos-album-new",
       "kind": "custom",
-      "title": "{title}",
+      "title": "{name}",
       "icon": "collection",
       "description": "The form that makes an album in a photo library. Opened with ?item=<library id>&name=<title>.",
       "scope": "wittyphotos",
@@ -350,7 +362,7 @@
     {
       "id": "wittyphotos-album-edit",
       "kind": "custom",
-      "title": "{title}",
+      "title": "{name}",
       "icon": "collection",
       "description": "The form that changes an album's name, description and who sees it. Opened with ?item=<album id>&name=<its name>.",
       "scope": "wittyphotos",
@@ -405,7 +417,7 @@
     {
       "id": "wittyphotos-map",
       "kind": "custom",
-      "title": "{title}",
+      "title": "{name}",
       "icon": "photo",
       "description": "A photo library's map. Opened with ?item=<library id>&name=<its name>. Apps without web views show the library's pictures.",
       "scope": "wittyphotos",
@@ -425,15 +437,16 @@
               "props": {
                 "cardStyle": "photo",
                 "empty": "message",
-                "emptyText": "No photos yet. Put pictures in this library's folders and scan it.",
+                "emptyText": "No pictures yet",
                 "showTitles": false,
                 "emptyAction": {
-                  "label": "Open the library scan",
-                  "to": "/page/wittyphotos-admin",
+                  "label": "Open Libraries",
+                  "to": "/settings/libraries",
                   "when": {
                     "admin": true
                   }
-                }
+                },
+                "emptyHint": "Pictures show here once they are in this library's folders and the library has been scanned."
               },
               "source": {
                 "library": "$item",
@@ -441,66 +454,6 @@
               }
             }
           ]
-        }
-      ]
-    },
-    {
-      "id": "wittyphotos-admin",
-      "kind": "custom",
-      "title": "Photo libraries",
-      "icon": "photo",
-      "description": "For administrators: each photo library's scan, as the server shows it (how far it has got, and Scan for changes and Full rescan), then a way to the Photos page. Everyone else sees what it is and a way to Photos, and the scans say only administrators can start them.",
-      "scope": "wittyphotos",
-      "sections": [
-        {
-          "id": "about",
-          "component": "Text",
-          "props": {
-            "role": "body",
-            "text": "Photo libraries are scanned by the server. After you add pictures to a library's folders, scan it here to see them in Photos. The online map's address and credit are in this module's settings."
-          }
-        },
-        {
-          "id": "scan",
-          "component": "List",
-          "props": {
-            "title": "{each}",
-            "empty": "message",
-            "emptyText": "Once there is a photo library, administrators can scan it here."
-          },
-          "source": {
-            "item": "$each",
-            "type": "libraryScan"
-          },
-          "repeat": {
-            "over": "libraries",
-            "kinds": [
-              "photos"
-            ]
-          }
-        },
-        {
-          "id": "none",
-          "component": "Text",
-          "props": {
-            "role": "caption",
-            "text": "There is no photo library yet. An administrator adds one in the server's library settings."
-          },
-          "when": {
-            "not": {
-              "hasLibrary": "photos"
-            }
-          }
-        },
-        {
-          "id": "open",
-          "component": "Button",
-          "props": {
-            "label": "Open Photos",
-            "icon": "photo",
-            "variant": "secondary",
-            "to": "/page/wittyphotos"
-          }
         }
       ]
     }

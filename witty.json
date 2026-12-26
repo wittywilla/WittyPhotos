@@ -57,18 +57,6 @@
   "routes": "api.json",
   "settings": "settings.json",
   "extends": {
-    "menus": [
-      {
-        "id": "wittyphotos-admin",
-        "menu": "admin",
-        "label": "Photo libraries",
-        "icon": "library",
-        "admin": true,
-        "run": {
-          "page": "wittyphotos-admin"
-        }
-      }
-    ],
     "jobs": [
       {
         "id": "dates",
