@@ -774,21 +774,6 @@
       "placement": {
         "phone": "more"
       }
-    },
-    {
-      "id": "wittyphotos-admin",
-      "label": "Photo libraries",
-      "icon": "library",
-      "type": "page",
-      "page": "wittyphotos-admin",
-      "when": {
-        "admin": true,
-        "hasLibrary": "photos"
-      },
-      "placement": {
-        "phone": "more",
-        "tv": "hidden"
-      }
     }
   ]
 }

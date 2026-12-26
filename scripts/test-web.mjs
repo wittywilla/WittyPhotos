@@ -114,8 +114,9 @@ test('screens.json takes the views by name, with something in their place, and n
   // the preset of the page editor.
   assert.deepEqual(screens.navigation.map((n) => [n.page, n.when, n.placement]), [
     ['wittyphotos', { hasLibrary: 'photos' }, { phone: 'more' }],
-    ['wittyphotos-admin', { admin: true, hasLibrary: 'photos' }, { phone: 'more', tv: 'hidden' }],
   ])
+  // What sets the libraries up is in Settings, for administrators.
+  assert.deepEqual(manifest.extends.menus.map((e) => [e.menu, e.admin, e.run.page]), [['admin', true, 'wittyphotos-admin']])
   assert.deepEqual(screens.presets.map((p) => p.id), ['wittyphotos-recent'])
   assert.deepEqual(screens.pages.map((p) => p.id).sort(), ['wittyphotos', 'wittyphotos-admin', 'wittyphotos-album', 'wittyphotos-album-edit', 'wittyphotos-album-new', 'wittyphotos-albums', 'wittyphotos-library', 'wittyphotos-map'])
   // The admin page: something for everyone (its text and a way to Photos), the server's own scan rows for
