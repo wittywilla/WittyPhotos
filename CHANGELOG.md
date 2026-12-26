@@ -5,7 +5,7 @@ What changed in WittyPhotos, newest first. What changed before it had a reposito
 
 ## Unreleased
 
-- **Photo libraries is in Settings**, for administrators, and no longer in the main menu.
+- **Setting up is in one place**: photo libraries are added and scanned in the server's Settings, Libraries, and the extra page for it is gone. With no library, Photos says what it is for and how to start. Album and map pages show their name again, and the map keeps no empty column for places.
 - **No tab for what isn't there yet**: "People & places" only said that it was planned.
 - **The pages follow the look**: its colors, corners and font, on a clear ground. The picture viewer stays dark.
 - **Dates come right by themselves**: after an update the module reads the pictures' dates a few at a time, with nobody opening them.
